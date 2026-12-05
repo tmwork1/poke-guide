@@ -34,11 +34,6 @@ MOVES_MA: dict[MoveName, MoveData] = {
         }
     ),
     "マグマストーム": MoveData(
-        type="ほのお",
-        category="special",
-        pp=5,
-        power=100,
-        accuracy=75,
         handlers={
             Event.ON_DAMAGE_HIT: h.MoveHandler(ha.apply_bind_to_defender)
         },
@@ -229,11 +224,6 @@ MOVES_MA: dict[MoveName, MoveData] = {
         }
     ),
     "ミストボール": MoveData(
-        type="エスパー",
-        category="special",
-        pp=5,
-        power=95,
-        accuracy=100,
         flags={"bullet", "secondary_effect"},
         handlers={
             Event.ON_DAMAGE_HIT: h.MoveHandler(
@@ -323,7 +313,6 @@ MOVES_MA: dict[MoveName, MoveData] = {
         handlers={},  # 追加効果なし
     ),
     "みちづれ": MoveData(
-        pp=8,  # champions基準（.internal/champions/move_list.txt）。旧値5はSV本家基準の移行漏れ。
         flags={"non_copycat"},
         handlers={
             # 第七世代以降: みちづれを成功させた直後にもう一度使うと必ず失敗する

@@ -60,11 +60,6 @@ MOVES_RA: dict[MoveName, MoveData] = {
         }
     ),
     "ラスターパージ": MoveData(
-        type="エスパー",
-        category="special",
-        pp=8,
-        power=95,
-        accuracy=100,
         flags={"secondary_effect"},
         handlers={
             Event.ON_DAMAGE_HIT: h.MoveHandler(
@@ -262,7 +257,6 @@ MOVES_RA: dict[MoveName, MoveData] = {
         }
     ),
     "ロックブラスト": MoveData(
-        pp=12,  # チャンピオンズ基準（.internal/champions/move_list.txt）。第9世代本家基準は10
         flags={"bullet"},
         multi_hit={
             "min": 2,

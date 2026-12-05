@@ -20322,6 +20322,37 @@
     },
     "requiredItem": ""
   },
+  "メガヒードラン": {
+    "showdown_id": "heatranmega",
+    "showdown_name": "Heatran-Mega",
+    "num": 485,
+    "forme": "Mega",
+    "baseForme": "",
+    "types": [
+      "ほのお",
+      "はがね"
+    ],
+    "abilities": [
+      "みずがため"
+    ],
+    "baseStats": {
+      "hp": 91,
+      "atk": 120,
+      "def": 106,
+      "spa": 175,
+      "spd": 141,
+      "spe": 67
+    },
+    "weight": 570,
+    "height": 2.8,
+    "prevo": "",
+    "evos": [],
+    "genderRatio": {
+      "M": 0.5,
+      "F": 0.5
+    },
+    "requiredItem": "ヒードラナイト"
+  },
   "レジギガス": {
     "showdown_id": "regigigas",
     "showdown_name": "Regigigas",
@@ -40242,6 +40273,37 @@
       "F": 0.5
     },
     "requiredItem": ""
+  },
+  "メガシャリタツ": {
+    "showdown_id": "tatsugiricurlymega",
+    "showdown_name": "Tatsugiri-Curly-Mega",
+    "num": 978,
+    "forme": "Curly-Mega",
+    "baseForme": "",
+    "types": [
+      "ドラゴン",
+      "みず"
+    ],
+    "abilities": [
+      "とくじょう"
+    ],
+    "baseStats": {
+      "hp": 68,
+      "atk": 65,
+      "def": 90,
+      "spa": 135,
+      "spd": 125,
+      "spe": 92
+    },
+    "weight": 24,
+    "height": 0.3,
+    "prevo": "",
+    "evos": [],
+    "genderRatio": {
+      "M": 0.5,
+      "F": 0.5
+    },
+    "requiredItem": "シャリタツナイト"
   },
   "コノヨザル": {
     "showdown_id": "annihilape",
