@@ -19,7 +19,7 @@ description: 新シーズンの公式ランキングJSON(docs/ranker/s{n}_single
 | 記事抽出者 | **Haiku subagent**(`model: "haiku"`, `subagent_type: "general-purpose"`) | `tasks/<KEY>.md` を読み `scripts/ranker/EXTRACTION_SPEC.md` の仕様で `llm/<KEY>.json` を書く | git操作全般、`members` リストの水増し・推測補完 |
 | 表記ゆれ辞書作成者 | Haiku subagent 1体 | `extraction-report.json` の `rejected_by_validation` を見て `name-aliases.json` の追記候補を作る | 語彙リストに実在しない技/特性名を右辺に置く |
 
-**この工程だけは `codex` skillの「委任は常にcodex優先」の対象外。** `EXTRACTION_SPEC.md` が元々Haiku subagent向けに設計されており(大量記事を安価に並列処理する前提)、既存の実測結果(README「個体情報の出どころ」節)もこの構成で出ている。変更する積極的理由が無い限りHaikuのまま踏襲する。
+**この工程はHaiku subagentで行う。** `EXTRACTION_SPEC.md` が元々Haiku subagent向けに設計されており(大量記事を安価に並列処理する前提)、既存の実測結果(README「個体情報の出どころ」節)もこの構成で出ている。変更する積極的理由が無い限りHaikuのまま踏襲する。
 
 ## 手順
 
@@ -111,4 +111,3 @@ npm run ranker:seed:prod
   - 「英数字の半角統一」— `norm()` を通し忘れるとメガストーン所持個体の判定が壊れた過去の実害
 - `scripts/ranker/EXTRACTION_SPEC.md` — LLM抽出の出力スキーマと厳守ルール。agentへの指示に必ずそのまま渡す
 - `references/agent-prompts.md` — 記事抽出者・表記ゆれ辞書作成者への委任テンプレート
-- `.claude/skills/codex/SKILL.md` — 一般的な委任基準(このパイプラインのLLM抽出はcodexでなくHaiku指定。理由は上の「役割分担」参照)

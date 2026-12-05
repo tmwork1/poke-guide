@@ -1,6 +1,6 @@
 # 委任テンプレート
 
-委任先は `codex` skill を優先する(`.claude/skills/codex/SKILL.md`)。Windows では `--sandbox danger-full-access` + Bash tool の `dangerouslyDisableSandbox: true` が必須。**プロンプトはスクラッチパッドにファイルで書き出してから `PROMPT="$(cat …)"` で渡す。**
+委任先は Agent tool(sonnet)。調査担当は編集できないExploreエージェント、実装者はgeneral-purposeエージェントで起動し、下のテンプレートを埋めて `prompt` に渡す。
 
 **委任するかは規模で判断する。** 原因が既知で1ファイル・数行に閉じるならCoordinatorが直接直す。
 
@@ -25,7 +25,7 @@
 
 ---
 
-## 調査担当テンプレート(`--sandbox read-only`)
+## 調査担当テンプレート(sonnet・Exploreエージェント)
 
 ```
 あなたは poke-guide リポジトリの調査担当です。ファイルの編集・git操作は一切行わず、
@@ -59,7 +59,7 @@
 
 ---
 
-## 実装者テンプレート(`--sandbox danger-full-access`)
+## 実装者テンプレート(sonnet・general-purposeエージェント)
 
 ```
 あなたは poke-guide リポジトリの実装担当です。以下の「画面の揺れ(レイアウトシフト)」を直してください。
@@ -97,7 +97,7 @@
 
 ## 委任後にCoordinatorがやること
 
-1. `--output-last-message` のファイルを読む(**報告を鵜呑みにしない**)
+1. エージェントの完了報告を読む(**報告を鵜呑みにしない**)
 2. `git status` で**担当外ファイルの差分が無いか必ず確認する**(→ `feedback_codex_reference_file_scope_creep`)
 3. `git diff` を読み、「変えない」と書かれた既存コメントを壊していないか確認する(→ `feedback_verify_fix_against_design_intent_comments`)
 4. **修正前と同じ probe コマンドで再計測**して、スコアと移動量の両方が改善したことを確認する

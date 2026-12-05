@@ -1,6 +1,6 @@
 ---
 name: stabilize
-description: 画面の「揺れ」(一時的なレイアウトシフト)を実測して潰すサイクルを回す。docs/stabilize/dashboard.md の優先度に従い、1回の呼び出しで1件を 計測 → 原因特定 → 修正(codexが使えれば優先)→ 再計測 → commit まで進める。ページだけでなくタブ切替・モーダル開閉・非同期データ差し込み後の揺れも `npm run probe -- --cls --mark` で測る。`/loop stabilize` で繰り返すと🔴が無くなるまで自律的に進む。「画面が揺れる」「カクつく」「一瞬ずれる」「レイアウトシフトを直して」「描画の安定性を確認して」といった依頼に使う。
+description: 画面の「揺れ」(一時的なレイアウトシフト)を実測して潰すサイクルを回す。docs/stabilize/dashboard.md の優先度に従い、1回の呼び出しで1件を 計測 → 原因特定 → 修正(sonnet)→ 再計測 → commit まで進める。ページだけでなくタブ切替・モーダル開閉・非同期データ差し込み後の揺れも `npm run probe -- --cls --mark` で測る。`/loop stabilize` で繰り返すと🔴が無くなるまで自律的に進む。「画面が揺れる」「カクつく」「一瞬ずれる」「レイアウトシフトを直して」「描画の安定性を確認して」といった依頼に使う。
 ---
 
 # 描画安定性(揺れ)の計測・改善サイクル
@@ -112,10 +112,10 @@ npm run probe -- --page data/speed-chart --size 390x844 --theme dark --cls --rep
 | 役 | 担当 | やること | やってはいけないこと |
 |---|---|---|---|
 | Coordinator(メイン) | — | 計測、優先度判断、原因の切り分け、委任、diff検証、再計測、commit | 大きな実装を自分で丸抱えする |
-| 調査担当 | codex優先(`--sandbox read-only`) | 揺れの発生源の特定 | ファイル編集・git操作 |
-| 実装者 | codex優先 | 修正の実装 | 担当外ファイルの編集、**git commit/push**、**画面をクリックする検証** |
+| 調査担当 | sonnet(Exploreエージェント) | 揺れの発生源の特定 | ファイル編集・git操作 |
+| 実装者 | sonnet | 修正の実装 | 担当外ファイルの編集、**git commit/push**、**画面をクリックする検証** |
 
-**委譲するかどうかは規模で判断する。** 原因が既知で1ファイル・数行に閉じる修正はCoordinatorが直接直してよい(→ `.claude/skills/codex/SKILL.md` の判断基準)。**計測はCoordinatorが自分で行う**(委任先に計測させると、自動保存事故のリスクと結果の信頼性の両方で割に合わない)。
+**委譲するかどうかは規模で判断する。** 原因が既知で1ファイル・数行に閉じる修正はCoordinatorが直接直してよい(委任のセットアップコストが本体作業を上回るため)。**計測はCoordinatorが自分で行う**(委任先に計測させると、自動保存事故のリスクと結果の信頼性の両方で割に合わない)。
 
 ## 手順
 
@@ -143,11 +143,11 @@ npm run probe -- --page data/speed-chart --size 390x844 --theme dark --cls --rep
 
 `--cls` が出した犯人セレクタから、そのDOMを作っている箇所を辿る。**`references/fix-patterns.md` の原因パターン表に当てはまるかをまず確認する**(既知パターンなら調査を省略してよい)。
 
-未知の原因は codex(`--sandbox read-only`)に委託する(`references/agent-prompts.md`「調査担当テンプレート」)。
+未知の原因は sonnetのExploreエージェントに委託する(`references/agent-prompts.md`「調査担当テンプレート」)。
 
 ### P4. 修正する
 
-`references/agent-prompts.md`「実装者テンプレート」で委譲する(codex優先)。指示に必ず含める:
+`references/agent-prompts.md`「実装者テンプレート」で委譲する(sonnet)。指示に必ず含める:
 
 - 計測結果そのもの(犯人セレクタ・移動量・発生タイミング)と、`references/fix-patterns.md` の該当パターン
 - **「git commit / git push は絶対にしない」**
@@ -186,5 +186,4 @@ npm run probe -- --page data/speed-chart --size 390x844 --theme dark --cls --rep
 - `references/targets.md` — 計測対象の一覧(画面・タブ・モーダル)と、それぞれのprobeコマンド
 - `references/fix-patterns.md` — 揺れの原因パターンと定石の直し方
 - `references/agent-prompts.md` — 調査担当・実装者への委任テンプレート
-- `.claude/skills/codex/SKILL.md` — サブエージェント委譲の手順
 - `.claude/skills/ui/references/pitfalls.md` — 実際に踏んだ罠(自動保存によるデータ事故・Playwright・CSS/DOMの罠)

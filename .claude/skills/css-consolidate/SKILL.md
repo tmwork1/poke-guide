@@ -1,6 +1,6 @@
 ---
 name: css-consolidate
-description: `.astro` ページ/コンポーネントに直書きされた `<style>` / `<style is:global>` を、`src/styles/` 配下の対象別CSSファイル(`box-card.css`・`box-edit-page.css` のような命名)へ切り出す、見た目を一切変えないリファクタリング。ルートの `CLAUDE.md`「スタイル定義」が必須としている構成に既存コードを後追いで合わせるときに使う(例:「`team/[id].astro` の埋め込みCSSを外に出して」「このページのstyleブロックを分離して」)。値やデザインの調整を伴う依頼は `ui` skill の担当で、このskillの対象外。Coordinatorは分割方針の確定・diff検証・スクリーンショット検証・commitに徹し、CSSの移動は原則サブエージェント(codexが使えれば優先)に委託する(1ファイル内の数ルールのみの小規模な移動はCoordinatorが直接行ってよい)。
+description: `.astro` ページ/コンポーネントに直書きされた `<style>` / `<style is:global>` を、`src/styles/` 配下の対象別CSSファイル(`box-card.css`・`box-edit-page.css` のような命名)へ切り出す、見た目を一切変えないリファクタリング。ルートの `CLAUDE.md`「スタイル定義」が必須としている構成に既存コードを後追いで合わせるときに使う(例:「`team/[id].astro` の埋め込みCSSを外に出して」「このページのstyleブロックを分離して」)。値やデザインの調整を伴う依頼は `ui` skill の担当で、このskillの対象外。Coordinatorは分割方針の確定・diff検証・スクリーンショット検証・commitに徹し、CSSの移動は原則サブエージェント(sonnet)に委託する(1ファイル内の数ルールのみの小規模な移動はCoordinatorが直接行ってよい)。
 ---
 
 # 埋め込みCSSの外部ファイル化
@@ -35,7 +35,7 @@ description: `.astro` ページ/コンポーネントに直書きされた `<sty
 
 - **他の画面でも使われている(または使われそうな)部品は独立ファイルにする。** `box-card.css` は `.box-grid .box-card` を基底セレクタとして `--box-card-*` のカスタムプロパティ一式を定義し、子孫セレクタが `var(--box-card-*)` を参照する構造になっています。取り込む側(`box-page.css` / `team-page.css`)は先頭で `@import "./box-card.css";` し、変数だけを上書きします。切り出す対象が同じ性質なら、この構造を踏襲します
 - **細かく割りすぎない。** 「同一対象のスタイルを無秩序に複数ファイルへ分ける」ことも `CLAUDE.md` が禁止しています。迷ったらページ単位1ファイルから始め、明確に独立した部品だけを別ファイルに切ります
-- 分割案が決まらない/対象が大きい場合は、埋め込みstyleの棚卸し(セレクタの一覧と役割の分類)をサブエージェントに委託してから決めてよいです。**codexが使えるなら`codex exec --sandbox read-only`を優先し**、疎通不良のときだけExploreエージェント(sonnet)にフォールバックします
+- 分割案が決まらない/対象が大きい場合は、埋め込みstyleの棚卸し(セレクタの一覧と役割の分類)をサブエージェントに委託してから決めてよいです。棚卸し(セレクタの列挙)はhaiku、役割の分類まで任せるならsonnetのExploreエージェントを使います
 - **対象のクラスが `.astro` の静的markupではなくJSで動的生成される(`document.createElement`等)場合、既存のCSSに「そのクラスが今も実際の要素に使われているか」を疑う。** マークアップ刷新(JS側のクラス変更)とCSS側の追随は別コミットになりがちで、旧デザインのルールが消し忘れられたまま残ることがある(実例: `src/styles/team-pokemon-card.css` に旧カードデザインの `.card-artwork`/`.card-moves-grid`/`.card-move-chip`/`.team-overview-fallback` 等が、`src/pages/team/[id].astro` 側の刷新(`ca84e5d`)後も孤児ルールとして残っていた)。切り出し・整理の前に対象クラス名を生成元ファイルでgrepし、ヒットしなければそのルールは切り出さず削除を提案する
 
 ### 2. ファイル名を既存の命名規則に揃える
@@ -46,7 +46,7 @@ description: `.astro` ページ/コンポーネントに直書きされた `<sty
 
 ### 3. 実装(実際のCSS移動)を行う
 
-**原則Coordinator自身は Edit/Write でコードを書かず、サブエージェントに委託します**(Coordinatorの仕事は分割方針の確定・diff確認・検証・commit)。委託先はcodexが使えるなら `codex` skill 経由の `codex exec` を優先し、疎通不良のときだけ sonnet の Agent tool にフォールバックします。**ただし移動対象が小規模(1ファイル内の数ルールのみ)で、委任のプロンプト作成・結果検証の往復の方が作業そのものより重くなる場合は、Coordinatorが直接移してよい**(この場合も下記「4. 検証する」のスクリーンショット比較は省略しない)。
+**原則Coordinator自身は Edit/Write でコードを書かず、サブエージェントに委託します**(Coordinatorの仕事は分割方針の確定・diff確認・検証・commit)。委託先は sonnet の Agent tool です。**ただし移動対象が小規模(1ファイル内の数ルールのみ)で、委任のプロンプト作成・結果検証の往復の方が作業そのものより重くなる場合は、Coordinatorが直接移してよい**(この場合も下記「4. 検証する」のスクリーンショット比較は省略しない)。
 
 複数ファイルへ切り出す場合でも、**同じ `.astro` を複数エージェントに同時に触らせません**(元ファイルからの削除が衝突します)。1つの `.astro` = 1エージェントにまとめるか、ファイルごとに順番に実行します。
 
@@ -102,5 +102,4 @@ npm run shot -- --page team/<id> --out .tmp-shots-after
 - `src/styles/team-page.css` — `/team` 一覧ページ。他CSSの `@import` を含む
 - `src/styles/global.css` — デザイントークン・共有スタイル(**個別画面のスタイルをここへ移さない**)
 - `.claude/skills/ui/references/pitfalls.md` — 詳細度・カスケード・scoped styleの既知の罠、撮影前のdev server再起動
-- `.claude/skills/codex/SKILL.md` — 実装委譲の手順(Windowsでは `--sandbox danger-full-access` が必要)
 - `.claude/skills/ui/SKILL.md` — 見た目を変える改修はこちら

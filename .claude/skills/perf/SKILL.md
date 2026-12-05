@@ -1,6 +1,6 @@
 ---
 name: perf
-description: パフォーマンス計測・改善サイクルを起動する。docs/perf/dashboard.mdの優先度(表から欠落 > 🔴 > 🟡)に基づき、原因調査 → 対応実装(codexが使えれば優先)→ 再計測 → commit を1サイクルずつ進める。計測シナリオ(tests/perf/scenarios/*.perf.spec.ts)が対象ページ/操作をまだカバーしていない場合は、実装より先にシナリオ整備を行う。`/loop perf` で繰り返すと🔴優先度の課題が無くなるまで自律的に改善を続ける。「重い画面を速くして」「パフォーマンスを計測して」「perfダッシュボードを見せて」「〇〇のパフォーマンス改善して」といった依頼に使う。
+description: パフォーマンス計測・改善サイクルを起動する。docs/perf/dashboard.mdの優先度(表から欠落 > 🔴 > 🟡)に基づき、原因調査 → 対応実装(sonnet)→ 再計測 → commit を1サイクルずつ進める。計測シナリオ(tests/perf/scenarios/*.perf.spec.ts)が対象ページ/操作をまだカバーしていない場合は、実装より先にシナリオ整備を行う。`/loop perf` で繰り返すと🔴優先度の課題が無くなるまで自律的に改善を続ける。「重い画面を速くして」「パフォーマンスを計測して」「perfダッシュボードを見せて」「〇〇のパフォーマンス改善して」といった依頼に使う。
 ---
 
 # パフォーマンス計測・改善サイクル
@@ -21,10 +21,10 @@ description: パフォーマンス計測・改善サイクルを起動する。d
 | 役 | 担当 | やること | やってはいけないこと |
 |---|---|---|---|
 | Coordinator(メイン) | — | 現状把握、優先度判断、対応方針の決定、委任、diff検証、再計測、commit | 大きな調査・実装を自分で丸抱えする |
-| 調査担当 | codexが使えれば優先(`--sandbox read-only`)、なければsonnet | 対象シナリオが遅い原因の特定 | ファイル編集・git操作 |
-| 実装者 | codexが使えれば優先、なければsonnet | 修正の実装、シナリオ整備 | 担当外ファイルの編集、**git commit/push** |
+| 調査担当 | sonnet(Exploreエージェント) | 対象シナリオが遅い原因の特定 | ファイル編集・git操作 |
+| 実装者 | sonnet | 修正の実装、シナリオ整備 | 担当外ファイルの編集、**git commit/push** |
 
-**委譲するかどうかは規模で判断する。** 原因・修正箇所が既知で1箇所・数行に閉じる場合(P3で調査省略可としている既知原因のケースなど)は、Coordinatorが直接調査・実装してよい。`.claude/skills/codex/SKILL.md`の判断基準(委任のセットアップコストが本体作業を上回るか)を目安にする。
+**委譲するかどうかは規模で判断する。** 原因・修正箇所が既知で1箇所・数行に閉じる場合(P3で調査省略可としている既知原因のケースなど)は、Coordinatorが直接調査・実装してよい。「委任のセットアップコストが本体作業を上回るか」を目安にする。
 
 ## 手順
 
@@ -43,7 +43,7 @@ description: パフォーマンス計測・改善サイクルを起動する。d
 - 対象の`.perf.spec.ts`(画面のまとまりで分かれている。新しいまとまりなら新規ファイルにする)に追記する
 - `tests/perf/lib/perf.ts` の `perfScenario` / `timeNav` / `timeAction` を使う。目標タイム(`targetMs`)は `docs/perf/dashboard.md` の「目標タイムの目安」表に従い、外れる場合は`note`に根拠を書く
 - **`references/safety-rules.md` を必ず読んでから実装(または委任)する。** このアプリには入力・クリックで自動保存が走る画面があり、検証操作が既存データを書き換える事故が過去に起きている
-- 複数画面/複数ファイルにまたがる整備は、ファイル単位で並列にcodexへ委譲してよい(`references/agent-prompts.md`「シナリオ整備テンプレート」)。**担当ファイルが重ならないよう分ける**
+- 複数画面/複数ファイルにまたがる整備は、ファイル単位で並列にsonnetへ委譲してよい(`references/agent-prompts.md`「シナリオ整備テンプレート」)。**担当ファイルが重ならないよう分ける**
 - 整備後、`npx playwright test --config=playwright.perf.config.ts <対象ファイル> --reporter=list` で新規シナリオがpassすることを確認する。**複数エージェントを並走させるときは、共有ファイル(dashboard.md・docs/perf/results/latest.json)を壊さないよう各自`--reporter=list`を必須にする**(通常の`npm run test:perf`はCoordinatorが全員完了後にまとめて1回だけ実行する)
 
 ### P2. 対応する課題を選ぶ
@@ -57,12 +57,12 @@ description: パフォーマンス計測・改善サイクルを起動する。d
 対象シナリオが叩くページ・APIを読み、遅い原因を特定する。
 
 - 既知の原因に一致するなら調査を省略してよい(既知の原因はdashboard.mdの各行`note`または「表から欠落しているシナリオ」節に記録されている)
-- 未知の原因は`references/agent-prompts.md`「調査担当テンプレート」でcodex(`--sandbox read-only`)に委託する。単純な原因(不要な同期待ち・明らかなN+1等)ならCoordinator自身で読んでもよい
+- 未知の原因は`references/agent-prompts.md`「調査担当テンプレート」でsonnetのExploreエージェントに委託する。単純な原因(不要な同期待ち・明らかなN+1等)ならCoordinator自身で読んでもよい
 - **アプリのコードではなく計測対象の外部要因(devサーバー・外部API等)が原因と分かった場合、直接修正できないことがある。** その場合は無理に直そうとせず、dashboard.mdの該当行`note`または「表から欠落しているシナリオ」節に原因を明記し、次点の課題(P2)に進む
 
 ### P4. 実装する
 
-`references/agent-prompts.md`「実装者テンプレート」で修正を委譲する(codex優先)。指示に必ず含める:
+`references/agent-prompts.md`「実装者テンプレート」で修正を委譲する(sonnet)。指示に必ず含める:
 
 - 原因(P3の調査結果)と、直したい対象(ファイル・関数・クエリ等)
 - **「git commit / git push は絶対にしない」**
@@ -94,5 +94,4 @@ description: パフォーマンス計測・改善サイクルを起動する。d
 - `docs/perf/dashboard.md` — 状態(計測結果表・目標タイムの目安・既知の欠落シナリオ)。**唯一の状態保存先**
 - `references/safety-rules.md` — 検証操作でデータを壊さないための必須ルール(自動保存・使い捨てフィクスチャパターン)
 - `references/agent-prompts.md` — 調査担当・実装者・シナリオ整備への委任テンプレート
-- `.claude/skills/codex/SKILL.md` — サブエージェント委譲の手順
 - `.claude/skills/ui/references/pitfalls.md` — 実際に踏んだ罠(データ事故・Playwright・CSS/DOMの罠)
