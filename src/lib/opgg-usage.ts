@@ -225,7 +225,7 @@ export function sortOpggSeasons(manifest: OpggUsageSeasonManifest | null): OpggU
 // 種族名がメガフォルムの場合は、同じdexNoのベースフォルム(forme: null)名に読み替える。
 export function resolveOpggSpeciesName(speciesName: string): string {
 	const entry = MASTER_LIST.find((item) => item.name === speciesName);
-	if (!entry?.forme?.startsWith('Mega')) return speciesName;
+	if (!entry?.forme?.includes('Mega')) return speciesName;
 	const base = MASTER_LIST.find((item) => item.dexNo === entry.dexNo && item.forme === null);
 	return base?.name ?? speciesName;
 }

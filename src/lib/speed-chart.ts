@@ -198,7 +198,7 @@ export function buildOpggSpeedChartPopulation(
     if (baseIndex) for (const mega of megaStones) {
       const megaDetail = detailByName.get(mega.species);
       const megaIndex = indexByName.get(mega.species);
-      if (!megaDetail || !megaIndex || !megaIndex.forme?.startsWith('Mega') || megaIndex.dexNo !== baseIndex.dexNo) continue;
+      if (!megaDetail || !megaIndex || !megaIndex.forme?.includes('Mega') || megaIndex.dexNo !== baseIndex.dexNo) continue;
       megaForms.push({ detail: megaDetail, item: mega.item });
     }
     const stoneRate = (item: string) => sumRate(baseUsage?.items ?? [], (row) => row.name === item);

@@ -51,7 +51,7 @@ const MEGA_STONE_BY_SPECIES = new Map(
 function megaFormsForDexNo(dexNo: number | null): MatchupMegaForm[] {
 	if (dexNo === null) return [];
 	return MASTER_LIST.flatMap((entry) => {
-		if (!entry.forme?.startsWith('Mega')) return [];
+		if (!entry.forme?.includes('Mega')) return [];
 		if (entry.dexNo !== dexNo) return [];
 		const megaStoneName = MEGA_STONE_BY_SPECIES.get(entry.name);
 		return megaStoneName ? [{ speciesName: entry.name, dexNo: entry.dexNo, megaStoneName }] : [];

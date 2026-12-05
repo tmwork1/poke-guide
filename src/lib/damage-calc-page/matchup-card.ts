@@ -85,7 +85,7 @@ function isSelectedSelf(build: SelfBuild): boolean {
   return build.species_name.trim() !== "";
 }
 
-const isMegaEntry = (entry: PokemonMasterEntry): boolean => entry.forme?.startsWith("Mega") ?? false;
+const isMegaEntry = (entry: PokemonMasterEntry): boolean => entry.forme?.includes("Mega") ?? false;
 
 /** 相手の立ち絵タップ: そのポケモンがメガシンカ可能・済みなら、同じ図鑑番号内の
  * 「通常→メガ→(メガX/Yなど複数あれば続けて)…→通常」の順で次のフォルムへ循環させる。

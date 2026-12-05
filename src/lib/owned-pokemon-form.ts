@@ -62,7 +62,7 @@ export function orderPokemonEntriesForDatalist(
   entries: readonly DatalistPokemonEntry[],
   rankedNames: readonly string[],
 ): string[] {
-  const isMega = (entry: DatalistPokemonEntry): boolean => entry.forme?.startsWith('Mega') ?? false;
+  const isMega = (entry: DatalistPokemonEntry): boolean => entry.forme?.includes('Mega') ?? false;
   const nonMegaEntries = entries.filter((entry) => !isMega(entry));
   const megaEntries = entries.filter(isMega);
   const rankByName = new Map<string, number>();

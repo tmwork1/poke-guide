@@ -225,7 +225,7 @@ function selectSpecies(master, ownedRows, limit) {
   for (const row of ownedRows) {
     const entry = byName.get(row.species_name);
     if (!entry) continue;
-    const target = entry.forme?.startsWith('Mega') ? baseByDexNo.get(entry.dexNo) : entry;
+    const target = entry.forme?.includes('Mega') ? baseByDexNo.get(entry.dexNo) : entry;
     if (!target) continue;
     if (!selected.has(target.name)) {
       if (selected.size >= limit) continue;

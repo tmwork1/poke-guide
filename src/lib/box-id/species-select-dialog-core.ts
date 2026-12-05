@@ -85,7 +85,7 @@ export function createSpeciesSelectDialog(options: SpeciesSelectDialogOptions): 
 		const rankByName = getOpggRankByName();
 		const baseRankByDex = new Map<number, number>();
 		for (const entry of masterList) {
-			if (entry.forme?.startsWith("Mega")) continue;
+			if (entry.forme?.includes("Mega")) continue;
 			const rank = rankByName.get(entry.name);
 			if (rank != null && !baseRankByDex.has(entry.dexNo)) baseRankByDex.set(entry.dexNo, rank);
 		}
@@ -100,7 +100,7 @@ export function createSpeciesSelectDialog(options: SpeciesSelectDialogOptions): 
 			const fallback = document.createElement("span");
 			fallback.className = variant === "grid" ? "sprite-fallback species-select-cell-fallback" : "sprite-fallback opponent-select-row-fallback";
 			const directRank = rankByName.get(entry.name);
-			const rank = directRank ?? (entry.forme?.startsWith("Mega") ? baseRankByDex.get(entry.dexNo) : undefined);
+			const rank = directRank ?? (entry.forme?.includes("Mega") ? baseRankByDex.get(entry.dexNo) : undefined);
 			if (variant === "grid") {
 				if (rank != null) { const usage = document.createElement("span"); usage.className = "species-select-cell-usage tnum"; usage.textContent = String(rank); cell.append(img, fallback, usage); }
 				else cell.append(img, fallback);
@@ -122,7 +122,7 @@ export function createSpeciesSelectDialog(options: SpeciesSelectDialogOptions): 
 	function render(): void {
 		if (!masterList || !abilitiesMap || !learnsetMap) return;
 		const filtered = masterList.filter(matchesSearch);
-		const isMega = (entry: PokemonMasterEntry): boolean => entry.forme?.startsWith("Mega") ?? false;
+		const isMega = (entry: PokemonMasterEntry): boolean => entry.forme?.includes("Mega") ?? false;
 		const nonMegaEntries = filtered.filter((entry) => !isMega(entry));
 		const megaEntries = filtered.filter(isMega);
 		let sortedNonMega = nonMegaEntries;
