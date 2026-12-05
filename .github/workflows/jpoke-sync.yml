@@ -9,7 +9,7 @@ name: Sync vendor/jpoke
 
 on:
   schedule:
-    # 20:00 UTC = JST 5:00。fetch-opgg-champions-usage(19:00 UTC)や
+    # 20:00 UTC = JST 5:00。fetch-opgg-champions-usage(20:30 UTC)や
     # wrangler.jsonc の Cloudflare Cron Trigger(18:00 UTC)と時間帯を分ける。
     - cron: '0 20 * * *'
   workflow_dispatch:
