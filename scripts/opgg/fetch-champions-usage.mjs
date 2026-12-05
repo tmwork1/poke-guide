@@ -46,8 +46,10 @@ function section(html, label) {
   const start = html.indexOf('>' + label + '</div>');
   if (start < 0) return '';
   const after = start + label.length + 6;
-  const end = html.indexOf('text-center text-sm font-semibold text-indigo-50">', after);
-  return html.slice(after, end < 0 ? html.length : end);
+  // 終端は次のセクション見出し。旧マークアップ(text-indigo-50 の見出し)と新マークアップ(data-slot="card-title")の早い方で切る。
+  // 2026-12 の OP.GG 改修で旧マーカーが消え、終端が見つからずページ末尾(勝ちやすい相手 等)まで取り込んでいた。
+  const ends = [html.indexOf('text-center text-sm font-semibold text-indigo-50">', after), html.indexOf('data-slot="card-title"', after)].filter((index) => index >= 0);
+  return html.slice(after, ends.length ? Math.min(...ends) : html.length);
 }
 function divAt(html, start) {
   const tags = /<\/?div\b[^>]*>/g; tags.lastIndex = start; let depth = 0; let tag;
@@ -61,7 +63,8 @@ function cards(html) {
 }
 // OP.GGは0.05%未満を「0%」と表示する。0 は「非公開」ではなく実測値なので、`|| null` で潰さず match 失敗時のみ null にする。
 function rankRate(card) { const value = text(card); const rate = value.match(/(\d+(?:\.\d+)?)%/)?.[1]; return { rank: Number(value.match(/^(\d+)\s/)?.[1]) || null, usageRate: rate === undefined ? null : Number(rate) }; }
-function label(card) { const match = card.match(/<span\b[^>]*class="[^"]*\btruncate\b[^"]*\bfont-semibold\b[^"]*"[^>]*>([^<]+)<\/span>/); return match ? text(match[1]) : null; }
+// 名前の span は 2026-12 の OP.GG 改修で font-semibold → font-medium に変わった。威力等のバッジ内 span(class="truncate" のみ)を拾わないよう font-* 指定は残す。
+function label(card) { const match = card.match(/<span\b[^>]*class="[^"]*\btruncate\b[^"]*\bfont-(?:semibold|medium)\b[^"]*"[^>]*>([^<]+)<\/span>/); return match ? text(match[1]) : null; }
 // 選出ポケモン(teammates)カードは対象の /pokedex/<slug> へのリンクを持つ。moves/items等のカードは持たないため slug は null になる。
 function cardSlug(card) { const match = card.match(new RegExp(BASE.replaceAll('/', '\\/') + '\\/pokedex\\/([^"?#/]+)')); return match ? match[1] : null; }
 // nameMap(opgg-champions-pokemon-map.json)は本来ページ自身の種族名にのみ適用していたが、
