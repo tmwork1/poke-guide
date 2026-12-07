@@ -4,9 +4,7 @@ if TYPE_CHECKING:
     from jpoke.core import Battle, Player
     from jpoke.model import Pokemon
 
-from copy import deepcopy
 
-from jpoke.core.event_logger import EventLogger
 from jpoke.model.ability import Ability
 from jpoke.model.item import Item
 
@@ -37,57 +35,74 @@ def build(battle: Battle, observer: Player, copy_logs: bool = True) -> Battle:
         ProcessPoolExecutor 等のプロセス並列を使うこと。
         ThreadPoolExecutor 等で複数スレッドから同時に build() を呼び出すと、
         インデックス対応表が競合して壊れる可能性がある。
-        copy_logs=Falseの場合はさらに、deepcopy実行中に battle の
-        event_logger/command_log を一時的に空へ差し替える（完了後は
-        直ちに元へ復元する）。この間に別スレッドが同じ battle の
-        event_logger/command_log へ読み書きすると競合しうる。
 
     Note:
-        copy_logs=Falseは Battle.copy(copy_logs=False) と同じ「ログを
-        一時的に空へ差し替えてから deepcopy し、完了後直ちに復元する」
-        方式を再利用している。
+        複製は Battle._clone() が行い、複製元のログ・乱数を一時的に
+        差し替えることはしない（copy_logs=False でも複製元は読み取りのみ）。
     """
+    assert not battle.from_observation, "観測から観測は作れない（from_observation の盤面では build を呼ばない）"
     opponent = battle.opponent(observer)
 
-    # Battle インスタンスをコピーして、相手プレイヤーの情報を隠蔽する
-    if copy_logs:
-        new = deepcopy(battle)
-    else:
-        saved_event_logger, saved_command_log = battle.event_logger, battle.command_log
-        battle.event_logger, battle.command_log = EventLogger(), []
-        try:
-            new = deepcopy(battle)
-        finally:
-            battle.event_logger, battle.command_log = saved_event_logger, saved_command_log
-    # ゲーム進行用の random は deepcopy のまま独立させる（本体と共有すると、方策が
+    # 相手席に置く代役を取得する（実戦 Battle 側にキャッシュ。deepcopy 前に登録して
+    # コピー側の _opponent_stubs にも同じ代役が入るようにする）
+    seat = battle.index_of(observer)
+    stub = battle._opponent_stubs.get(seat)
+    if stub is None:
+        stub = observer.make_opponent_stub()
+        # 名前は公開情報なので、観測の表示・ログ用に本物の相手の名前を引き継ぐ
+        stub.username = opponent.username
+        battle._opponent_stubs[seat] = stub
+
+    # Battle インスタンスをコピーして、相手プレイヤーの情報を隠蔽する。
+    # ゲーム進行用の random は複製して独立させる（本体と共有すると、方策が
     # choose_command() 内で sim.random を直接触った場合に、本来は技実行後（ダメージ
     # ロール・命中判定・急所判定等）に消費されるはずの乱数列を行動選択時点で先取り
     # 消費できてしまい、「これから打つ技が急所に当たるか」を打つ前に知った上で行動を
     # 選べるチート的先読みが可能になる。そのため行動選択専用の decision_random だけを
-    # 本体と同一のオブジェクト参照に差し替える。
+    # 本体と同一のオブジェクト参照で共有する（share_decision_random=True。複製しても
+    # 直後に本体の参照へ差し替えるだけなので、複製自体を省く）。
     # 観測用コピーは choose_command()/choose_selection() に渡され、RandomPlayer 等は
     # sim.decision_random（＝battle.decision_random）を消費して選択する。これを
-    # deepcopyのまま独立させると、技を使わず交代のみが選ばれ続けるターンでは本体の
+    # 複製のまま独立させると、技を使わず交代のみが選ばれ続けるターンでは本体の
     # battle.decision_random が一切進まず、次のターンも同じ乱数状態から観測用コピーが
     # 作られて同じ選択を繰り返す無限ループに陥る
     # （交代コマンドのみ選ばれ続け技が二度と使われない不具合の原因だった）。
-    new.decision_random = battle.decision_random
-    new.observer = observer
-    _mask(new, opponent)
+    # copy_logs=False のときは複製先に空のログを持たせる（複製元は変更しない）。
+    new = battle._clone(copy_logs=copy_logs, share_decision_random=True)
+    new.observer_index = seat
+    new._use_command_snapshot = True
+    _mask(new, 1 - seat)
+    _replace_player(new, opponent, stub)
+    new.from_observation = True
     return new
 
 
-def _mask(battle: Battle, player: Player):
+def _replace_player(battle: Battle, old: Player, new_player: Player) -> None:
+    """観測内の本物の相手 Player を代役に差し替える。
+
+    席 index 化により、Battle 内部は Player ではなく席 index で状態を持つため、
+    付け替えは席の対応表（`players` と `_player_states_map`）だけでよい。
+
+    Args:
+        battle: 付け替え対象の観測コピー
+        old: 本物の相手 Player
+        new_player: 代役 Player
+    """
+    battle.players = tuple(new_player if p is old else p for p in battle.players)
+    battle._player_states_map = dict(zip(battle.players, battle._player_states))
+
+
+def _mask(battle: Battle, seat: int):
     """PlayerState インスタンスの情報を隠蔽する。
 
     Args:
         battle: Battle インスタンス
-        player: 隠蔽対象のプレイヤー
+        seat: 隠蔽対象の席 index
     """
     global OBSERVED_MOVE_INDEXES
     OBSERVED_MOVE_INDEXES = {}
 
-    state = battle.player_states[player]
+    state = battle.state(seat)
 
     # 場に出ているポケモンを特定する（交代前など active_index が未設定の局面もあるため
     # battle.actives/get_active は使わない。両者とも未設定なら例外を送出する仕様のため）。
@@ -105,7 +120,7 @@ def _mask(battle: Battle, player: Player):
     if battle.phase == "selection":
         return
 
-    _mask_command(battle, player)
+    _mask_command(battle, seat)
     return
 
 
@@ -123,8 +138,8 @@ def _mask_pokemon(battle: Battle, mon: Pokemon, is_active: bool) -> Pokemon:
     mon.set_nature("まじめ", hp_policy="keep_ratio")  # 無補正
     mon.set_evs([0] * 6, hp_policy="keep_ratio")
 
-    # テラスタイプをベースタイプに上書きして隠蔽する
-    if not mon.is_terastallized:
+    # テラスタイプをベースタイプに上書きして隠蔽する（open sheet 制では公開情報）
+    if not mon.is_terastallized and not battle.option.open_sheet:
         mon.tera_type = mon.base_types[0]
 
     # 特性の情報を隠蔽する
@@ -161,10 +176,20 @@ def _mask_ability(battle: Battle, mon: Pokemon, is_active: bool):
         ＝ハンドラを持たない）インスタンスで登録し直すことで、
         EventManager の登録内容と mon.ability を一致させる。
     """
-    if (
-        not mon.ability.revealed
-        and len(mon.data.abilities) > 1
+    if len(mon.data.abilities) <= 1:
+        return
+
+    # 本来の特性（交代で戻る特性）も隠蔽する。現在の特性が本来の特性のまま公開済みの
+    # 場合だけ公開情報とみなす。特性が書き換わっている場合は本来の特性の公開状況を
+    # 追跡できないため、安全側に倒して隠蔽する。ここを隠さないと、観測側の
+    # シミュレーションで退場させたときに reset_on_switch_out() が本来の特性を復元してしまう。
+    if not (
+        mon.ability.base_name == mon.base_ability
+        and mon.ability.revealed
     ):
+        mon.base_ability = ""
+
+    if not mon.ability.revealed:
         if is_active:
             mon.ability.unregister_handlers(battle.events, mon)
         mon.ability = Ability()
@@ -218,9 +243,16 @@ def _mask_move(mon: Pokemon):
 
     mon.moves = new_moves
 
+    # へんしん中は変身前の技リストが別に保持され、退場時に復元される。
+    # こちらにも未公開の技が残らないよう、公開済みの技だけに絞る。
+    if mon.pre_transform_moves is not None:
+        mon.pre_transform_moves = [
+            move for move in mon.pre_transform_moves if move.revealed
+        ]
 
-def _mask_command(battle: Battle, player: Player):
-    state = battle.player_states[player]
+
+def _mask_command(battle: Battle, seat: int):
+    state = battle.state(seat)
     active = state.active
 
     # 予約済みコマンドをクリアする
@@ -233,7 +265,7 @@ def _mask_command(battle: Battle, player: Player):
     elif battle.phase == "switch":
         # 後攻でかつ生存している場合は技コマンドの予約が必要
         if (
-            battle.query.is_second_actor(player)
+            battle.query.is_second_actor_at(seat)
             and active.alive
         ):
             state.required_command_type = "move"
