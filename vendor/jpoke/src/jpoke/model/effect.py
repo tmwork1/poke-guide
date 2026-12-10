@@ -6,6 +6,7 @@ if TYPE_CHECKING:
 
 from jpoke.enums import DomainEvent, Event
 from jpoke.types import AbilityDisabledReason, ItemDisabledReason
+from jpoke.utils.copy_utils import _ATOMIC_TYPES, fast_copy
 
 
 class EffectData(Protocol):
@@ -38,7 +39,27 @@ class GameEffect:
         # 効果は作られた時点では既知の情報として扱う（相手に対して未公開にする処理は
         # バトル専用の状態のため PlayerState._hide_initial_effects() が担う）。
         self.revealed: bool = True
-        self._disabled_reasons: set[AbilityDisabledReason | ItemDisabledReason] = set()
+        # 無効化理由は不変の frozenset で持ち、変更時は新しい集合に置き換える
+        # （盤面の複製で集合を作り直さずに共有できるようにするため）
+        self._disabled_reasons: frozenset[AbilityDisabledReason | ItemDisabledReason] = frozenset()
+
+    def __deepcopy__(self, memo: dict):
+        """効果オブジェクトを複製する（Ability/Item/Move/Field 等の共通実装）。
+
+        盤面の複製で最も数が多いオブジェクト（1回あたり Field 約50・技 約25個）のため、
+        通常は属性がすべて不変値（マスタデータ・スカラー・frozenset 等）であることを
+        利用し、インスタンス辞書の一括複製だけで済ませる。可変な値を持つ場合は
+        汎用の fast_copy に任せる（結果は fast_copy と同じ）。
+        """
+        cls = self.__class__
+        new = cls.__new__(cls)
+        memo[id(self)] = new
+        state = self.__dict__.copy()
+        for value in state.values():
+            if type(value) not in _ATOMIC_TYPES:
+                return fast_copy(self, new)
+        new.__dict__.update(state)
+        return new
 
     @property
     def base_name(self) -> str:
@@ -99,7 +120,7 @@ class GameEffect:
         Args:
             reason: 無効化の理由を示すキー
         """
-        self._disabled_reasons.add(reason)
+        self._disabled_reasons = self._disabled_reasons | {reason}
 
     def remove_disable_reason(self, reason: AbilityDisabledReason | ItemDisabledReason) -> None:
         """効果を有効にする理由を削除する。
@@ -107,7 +128,8 @@ class GameEffect:
         Args:
             reason: 有効化の理由を示すキー
         """
-        self._disabled_reasons.discard(reason)
+        if reason in self._disabled_reasons:
+            self._disabled_reasons = self._disabled_reasons - {reason}
 
     def replace_disabled_reasons(self, reasons: set[AbilityDisabledReason | ItemDisabledReason]) -> None:
         """無効化の理由を置き換える。
@@ -115,7 +137,7 @@ class GameEffect:
         Args:
             reasons: 新しい無効化理由のセット
         """
-        self._disabled_reasons = reasons
+        self._disabled_reasons = frozenset(reasons)
 
     def register_handlers(self,
                           events: EventManager,
