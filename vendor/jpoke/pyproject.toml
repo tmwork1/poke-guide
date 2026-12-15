@@ -1,6 +1,6 @@
 [project]
 name = "jpoke"
-version = "0.10.1"
+version = "0.11.0"
 description = "Event-driven Pokemon Champions single-battle simulation and damage calculation library (unofficial)"
 authors = [
     { name = "Tomoo Mari", email = "tmtm.holmes@gmail.com" }
@@ -22,6 +22,9 @@ classifiers = [
     "Natural Language :: Japanese",
     "Typing :: Typed",
 ]
+
+[project.scripts]
+jpoke = "jpoke.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/tmwork1/jpoke"
