@@ -42,6 +42,7 @@
 // 得てから実行すること(このファイル自体は実行しない)。
 import { createClient } from '@supabase/supabase-js';
 import { classifyArchetype } from '../../src/lib/archetype.ts';
+import { SERVER_BASE_STATS_BY_SPECIES, serverGetMoveCategory } from '../../src/lib/archetype-data.server.ts';
 import { findOrCreateArchetype } from '../../src/lib/archetypes.ts';
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -98,7 +99,7 @@ async function main() {
         evs: row.evs,
         ivs: CHAMPIONS_IVS,
         moveNames: row.move_names,
-      });
+      }, SERVER_BASE_STATS_BY_SPECIES, serverGetMoveCategory);
 
       let newArchetypeId = null;
       if (key) {

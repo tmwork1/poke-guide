@@ -12,6 +12,13 @@ name: Sync ranked teams
 # migrate はしない。新しい migration(例: 034_data_sync_state.sql)は事前に手動で本番へ適用しておく
 # (未適用だと seed が data_sync_state の参照で失敗する)。
 #
+# 途中失敗からの回復: seed は sha256 を記録して COMMIT するため、その後のバックフィル/再集計が
+# 失敗すると翌日は「変化なし」でスキップされ archetype_id が NULL のまま残る。そこで seed 以降が
+# 失敗(またはキャンセル)したときだけ `--reset-sync` で data_sync_state の記録を消し、翌日の実行で再投入させる。
+#
+# バックフィルは Supabase クライアントで1行ずつ更新するため全件で10分以上かかる。ジョブ既定の
+# タイムアウト(360分)で足りるので timeout-minutes は短く設定しないこと。
+#
 # 必要な repository secrets:
 #   DATABASE_URL         本番Postgresの直接接続文字列 (seed / refresh-suggestions 用)
 #   SUPABASE_URL         本番SupabaseのURL (バックフィルの Supabase クライアント用)
@@ -46,6 +53,16 @@ jobs:
           node-version: '22'
           cache: 'npm'
       - run: npm ci
+      # バックフィルは src/lib/archetype-data.server.ts 経由で public/master-data/detail/*.json を読む。
+      # master-data は .gitignore 対象で build:master-data が生成するため、DBに触れる前に作る
+      # (生成に失敗したら seed 前に止まる)。手順は fetch-opgg-champions-usage.yml / ci.yml と同じ。
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Python build frontend
+        run: pip install build
+      - name: Build master data
+        run: npm run build:master-data
       - name: Seed ranked teams
         id: seed
         # 変化なしなら seeded=false を出して終了し、後続をスキップする。
@@ -56,3 +73,7 @@ jobs:
       - name: Refresh suggestions
         if: steps.seed.outputs.seeded == 'true'
         run: npm run refresh-suggestions
+      - name: Reset sync state for retry
+        # seed が COMMIT 済みで後続が失敗した場合のみ。記録を消して翌日に再投入させる。
+        if: (failure() || cancelled()) && steps.seed.outputs.seeded == 'true'
+        run: npm run ranker:seed -- --reset-sync

@@ -7,10 +7,13 @@
 //
 // 使い方:
 //   node scripts/db/seed-ranked-teams.mjs [source] [--force]
+//   node scripts/db/seed-ranked-teams.mjs --reset-sync
 //     source  URL またはローカルパス。省略時は env RANKED_TEAMS_SOURCE、それも無ければ
 //             上記の raw.githubusercontent.com の main(DEFAULT_SOURCE)。
 //             例: ../pdb-scraper/data/ranker/derived/ranked-teams.json
 //     --force 前回投入と同じ内容でも投入する。
+//     --reset-sync 入力を取得せず、data_sync_state の key='ranked-teams' の行だけ削除して終了する。
+//             seed 後のバックフィル等が失敗したとき、次回実行で再投入させるために使う。
 //
 // 変化なしスキップ: 取得した本文の sha256 を data_sync_state (migrations/034) の
 // key='ranked-teams' に記録し、同じなら何もせず終了する(exit 0)。ハッシュの更新は
@@ -39,6 +42,7 @@ const SYNC_KEY = 'ranked-teams';
 
 const args = process.argv.slice(2);
 const force = args.includes('--force');
+const resetSync = args.includes('--reset-sync');
 const source = args.find((a) => !a.startsWith('--')) ?? process.env.RANKED_TEAMS_SOURCE ?? DEFAULT_SOURCE;
 
 async function loadSource(src) {
@@ -54,7 +58,22 @@ function setOutput(seeded) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `seeded=${seeded}\n`);
 }
 
+async function resetSyncState() {
+  const client = new Client({ connectionString: databaseUrl });
+  await client.connect();
+  try {
+    const res = await client.query('DELETE FROM data_sync_state WHERE key = $1', [SYNC_KEY]);
+    console.log(`data_sync_state '${SYNC_KEY}' を削除 (${res.rowCount}行)。次回実行で再投入される`);
+  } finally {
+    await client.end();
+  }
+}
+
 async function main() {
+  if (resetSync) {
+    await resetSyncState();
+    return;
+  }
   const raw = await loadSource(source);
   const sha256 = crypto.createHash('sha256').update(raw).digest('hex');
   const doc = JSON.parse(raw.toString('utf8'));
