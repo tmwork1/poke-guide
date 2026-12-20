@@ -116,6 +116,20 @@ describe('listRankedTeamsBySpeciesKeys', () => {
     assert.equal(calls.some(([name]) => name === 'eq'), false);
   });
 
+  it('同順位の別チームは別々に返し、rank の次に id で並べて取得順を固定する', async () => {
+    const { client, calls } = createClient([[
+      rawTeam('team-a', [fullMember(1, 'ピカチュウ')]),
+      rawTeam('team-b', [fullMember(1, 'イーブイ')]),
+    ]]);
+
+    const teams = await listRankedTeamsBySpeciesKeys(['ピカチュウ', 'イーブイ'], client);
+
+    // rawTeam は両方 rank 1。同じ順位でも2チームとも残る。
+    assert.deepEqual(teams.map((team) => [team.id, team.rank]), [['team-a', 1], ['team-b', 1]]);
+    const orderColumns = calls.filter(([name]) => name === 'order').map(([, value]) => (value as [string, unknown])[0]);
+    assert.deepEqual(orderColumns.slice(0, 3), ['season_number', 'rank', 'id']);
+  });
+
   it('種族が空ならDBへ問い合わせない', async () => {
     const { client, calls } = createClient([]);
     assert.deepEqual(await listRankedTeamsBySpeciesKeys([], client), []);

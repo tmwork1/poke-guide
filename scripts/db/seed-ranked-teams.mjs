@@ -31,7 +31,7 @@
 // 注意: メンバーは DELETE→INSERT で入れ替えるため ranked_team_members.archetype_id は
 // 投入のたびに NULL に戻る。投入したら scripts/db/backfill-ranked-archetypes.mjs を回すこと。
 //
-// 冪等: (season, rule, rank) で upsert し、メンバーはチーム単位で全DELETE→全INSERT。
+// 冪等: (season, rule, rank, tie_no) で upsert し(tie_no は同順位内の連番。migrations/035)、メンバーはチーム単位で全DELETE→全INSERT。
 // 1447チーム×6体と小さいため、全シーズンを1トランザクションで流す。
 import crypto from 'crypto';
 import fs from 'fs/promises';
@@ -97,8 +97,16 @@ function flatten({ name, doc }) {
   if (!doc.season_name || doc.season == null || !Array.isArray(doc.teams)) {
     throw new Error(`${name}: header missing season/season_name/teams`);
   }
+  // レート同値の別チームは同じ rank で並ぶ。ファイル内の出現順に連番を振って両方残す。
+  const countByRank = new Map();
+  const nextTieNo = (rank) => {
+    const n = (countByRank.get(rank) ?? 0) + 1;
+    countByRank.set(rank, n);
+    return n;
+  };
   return doc.teams.map((t) => ({
     ...t,
+    tie_no: nextTieNo(t.rank),
     season: doc.season_name,
     season_number: doc.season,
     rule: ruleName,
@@ -147,10 +155,10 @@ async function main() {
     for (const t of teams) {
       const { rows } = await client.query(
         `INSERT INTO ranked_teams
-           (season, season_number, rule, rank, rating, trainer_name,
+           (season, season_number, rule, rank, tie_no, rating, trainer_name,
             article_url, article_title, article_host, source_updated_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, now())
-         ON CONFLICT (season, rule, rank) DO UPDATE SET
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, now())
+         ON CONFLICT (season, rule, rank, tie_no) DO UPDATE SET
            season_number = EXCLUDED.season_number,
            rating = EXCLUDED.rating,
            trainer_name = EXCLUDED.trainer_name,
@@ -160,7 +168,7 @@ async function main() {
            source_updated_at = EXCLUDED.source_updated_at,
            updated_at = now()
          RETURNING id`,
-        [t.season, t.season_number, t.rule, t.rank, t.rating, t.trainer_name,
+        [t.season, t.season_number, t.rule, t.rank, t.tie_no, t.rating, t.trainer_name,
           t.article_url, t.article_title, t.article_host, t.source_updated_at]
       );
       const teamId = rows[0].id;

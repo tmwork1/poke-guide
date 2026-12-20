@@ -1,4 +1,12 @@
 # rankerパイプライン: 同順位タイのチームが黙って1件消える不具合
+
+> **ステータス: 対応済み(2026-12-20)。以下の経緯は対応前の記録。**
+>
+> ## 解決内容
+> - **pdb-scraper**: 同順位のチームがあるときだけ、チームキーに編成由来の CRC 接尾辞を付ける(例 `M5_00767_dfc5b141`)。同順位が無い既存キー(`M5_00767` 形式)は変わらないので、既存の LLM キャッシュは再抽出にならない。`season{NN}_single.json` では同順位チームが同じ `rank` の要素として複数並ぶ。
+> - **poke-guide**: `ranked_teams` に `tie_no`(同順位内の連番、1始まり)を追加し、一意制約を `UNIQUE (season, rule, rank, tie_no)` に変更(`migrations/035_ranked_teams_tie_no.sql`)。`scripts/db/seed-ranked-teams.mjs` がファイル内の出現順で `tie_no` を振り、`ON CONFLICT` の対象も新制約にした。`src/lib/ranked-teams.ts` のページング順序は `rank` の次に `id` を足して固定(同順位でページ境界が揺れない)。アプリ側の他の参照は `ranked_teams.id` 基準で、(season, rank) を一意とみなす箇所は無かった。
+> - **本番反映の注意**: 035 の本番適用と seed スクリプトの更新は同時に行うこと。`sync-ranked-teams.yml` は migrate を実行しないため、035 を先に(または同時に)本番へ適用しないと、新 seed の `ON CONFLICT` が一致する一意制約を見つけられず失敗する(トランザクションごと戻るのでデータは壊れない)。逆に 035 だけ先に適用しても旧 seed は `(season, rule, rank)` の制約が無いため失敗する。
+> - 検証はローカルの使い捨て DB で実施: 全 migration 適用、034 までの状態へ旧 seed 投入後に 035 を適用して既存行が不変、同順位2チームの投入と `--force` 再投入で行数不変、035 の再実行が冪等。
 > **注記(2026-12-20)**: 本文中の `scripts/ranker/` と `docs/ranker/` は [tmwork1/pdb-scraper](https://github.com/tmwork1/pdb-scraper) リポジトリへ移設済み(`scripts/ranker/` → `ranker/`、`docs/ranker/` → `data/ranker/` 相当)。その後 pdb-scraper 側で `ranker/` → `player/`、`data/ranker/` → `data/player/` に改名され、`derived/ranked-teams.json` はシーズン別の `data/player/season{NN}_single.json` に分割された。以下は移設前のパスのまま。
 
 **背景(2026-09-17のセッション)。** `/ranker` でM-5シーズン(シングル・185チーム)を取り込んだ際、
@@ -43,7 +51,7 @@ articles-index・タスクファイル名・LLMキャッシュのキー生成を
 過去に生成済みのキャッシュ(`M{n}_{rank:05d}.md` 形式のファイル名)との後方互換も考慮しないと、
 既存のllmキャッシュがすべて再抽出対象になってしまう(コスト大)。
 
-## 対応方針(未着手・要検討)
+## 当時の対応方針案(未着手時のメモ。実際の方式は上の「解決内容」)
 
 1. pokedbの生JSON側で同順位タイをどう区別できるか確認する(チーム内の並び順、レートの小数点以下、
    トレーナー名など、rank以外に安定した一意キーがあるか)。

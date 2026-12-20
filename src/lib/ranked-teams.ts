@@ -161,6 +161,8 @@ export async function listRankedTeamsBySeason(
     .select(TEAM_SELECT)
     .eq('season', season)
     .order('rank', { ascending: true })
+    // 同順位の別チームがあるため、ページ境界で重複・欠落しないよう id まで見て順序を固定する
+    .order('id', { ascending: true })
     .order('slot', { foreignTable: 'ranked_team_members', ascending: true });
 
   if (options?.limit !== undefined) {
@@ -189,6 +191,8 @@ export async function listAllRankedTeams(
     .select(TEAM_SELECT)
     .order('season_number', { ascending: false })
     .order('rank', { ascending: true })
+    // 同順位の別チームがあるため、ページ境界で重複・欠落しないよう id まで見て順序を固定する
+    .order('id', { ascending: true })
     .order('slot', { foreignTable: 'ranked_team_members', ascending: true });
 
   if (options?.limit !== undefined) {
