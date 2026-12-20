@@ -61,6 +61,10 @@ async function main() {
 
   console.log(`DATABASE_URL host: ${host}`);
   const childEnv = { ...process.env, DATABASE_URL: databaseUrl };
+  // backfill-ranked-archetypes.mjs など Supabase クライアント経由のスクリプト用。env ファイルにあるときだけ渡す。
+  for (const key of ['SUPABASE_URL', 'SUPABASE_SECRET_KEY']) {
+    if (variables.get(key)) childEnv[key] = variables.get(key);
+  }
   // Windows では npm が .cmd で、Node 18.20+ は shell 無しの .cmd 起動を EINVAL で拒否する。
   // `npm run` 経由なら npm 自身が npm_execpath に cli.js の場所を入れてくれるので、それを
   // node で直接呼ぶ(OS差・shell 依存なし)。直接 node で起動された場合だけ shell 経由に落とす。

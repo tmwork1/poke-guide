@@ -1,13 +1,30 @@
-// docs/ranker/derived/ranked-teams.json を ranked_teams / ranked_team_members
+// pdb-scraper が公開する ranked-teams.json を ranked_teams / ranked_team_members
 // (migrations/010_ranked_teams.sql) に投入する。
 //
-// 静的ファイルを唯一の入力とし、DBの中身は常にそこから再現できる状態に保つ
-// (元の docs/ranker/*.json と *.html からこのファイルを作り直す手順は
-//  scripts/ranker/build-ranked-teams.mjs 側ではなく docs/ranker/derived/README.md に書いてある)。
+// 入力は https://github.com/tmwork1/pdb-scraper の data/ranker/derived/ranked-teams.json
+// (構築記事の収集・抽出パイプラインは pdb-scraper 側。再生成手順は pdb-scraper の
+//  data/ranker/README.md)。DBの中身は常にそのファイルから再現できる状態に保つ。
+//
+// 使い方:
+//   node scripts/db/seed-ranked-teams.mjs [source] [--force]
+//     source  URL またはローカルパス。省略時は env RANKED_TEAMS_SOURCE、それも無ければ
+//             上記の raw.githubusercontent.com の main(DEFAULT_SOURCE)。
+//             例: ../pdb-scraper/data/ranker/derived/ranked-teams.json
+//     --force 前回投入と同じ内容でも投入する。
+//
+// 変化なしスキップ: 取得した本文の sha256 を data_sync_state (migrations/034) の
+// key='ranked-teams' に記録し、同じなら何もせず終了する(exit 0)。ハッシュの更新は
+// seed と同じトランザクションで行う。GITHUB_OUTPUT があれば seeded=true|false を書き出す
+// (.github/workflows/sync-ranked-teams.yml が後続ステップの要否に使う)。
+//
+// 注意: メンバーは DELETE→INSERT で入れ替えるため ranked_team_members.archetype_id は
+// 投入のたびに NULL に戻る。投入したら scripts/db/backfill-ranked-archetypes.mjs を回すこと。
 //
 // 冪等: (season, rule, rank) で upsert し、メンバーはチーム単位で全DELETE→全INSERT。
 // 1041チーム×6体=6252行と小さいため、全体を1トランザクションで流す。
+import crypto from 'crypto';
 import fs from 'fs/promises';
+import { appendFileSync } from 'fs';
 import path from 'path';
 import { Client } from 'pg';
 
@@ -17,16 +34,44 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
-const dataPath = process.argv[2] ?? path.join(process.cwd(), 'docs/ranker/derived/ranked-teams.json');
+const DEFAULT_SOURCE = 'https://raw.githubusercontent.com/tmwork1/pdb-scraper/main/data/ranker/derived/ranked-teams.json';
+const SYNC_KEY = 'ranked-teams';
+
+const args = process.argv.slice(2);
+const force = args.includes('--force');
+const source = args.find((a) => !a.startsWith('--')) ?? process.env.RANKED_TEAMS_SOURCE ?? DEFAULT_SOURCE;
+
+async function loadSource(src) {
+  if (/^https?:\/\//.test(src)) {
+    const res = await fetch(src);
+    if (!res.ok) throw new Error(`failed to fetch ${src}: HTTP ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+  return fs.readFile(path.resolve(process.cwd(), src));
+}
+
+function setOutput(seeded) {
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `seeded=${seeded}\n`);
+}
 
 async function main() {
-  const doc = JSON.parse(await fs.readFile(dataPath, 'utf8'));
+  const raw = await loadSource(source);
+  const sha256 = crypto.createHash('sha256').update(raw).digest('hex');
+  const doc = JSON.parse(raw.toString('utf8'));
   const teams = doc.teams;
-  console.log(`loaded ${teams.length} teams from ${path.relative(process.cwd(), dataPath)}`);
+  console.log(`loaded ${teams.length} teams from ${source} (sha256 ${sha256.slice(0, 12)})`);
 
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();
   try {
+    if (!force) {
+      const prev = await client.query('SELECT content_sha256 FROM data_sync_state WHERE key = $1', [SYNC_KEY]);
+      if (prev.rows[0]?.content_sha256 === sha256) {
+        console.log('ranked-teams: 前回投入と同じ内容のためスキップ (--force で強制)');
+        setOutput(false);
+        return;
+      }
+    }
     await client.query('BEGIN');
     let memberCount = 0;
     let issueCount = 0;
@@ -81,7 +126,13 @@ async function main() {
         }
       }
     }
+    await client.query(
+      `INSERT INTO data_sync_state (key, content_sha256, synced_at) VALUES ($1, $2, now())
+       ON CONFLICT (key) DO UPDATE SET content_sha256 = EXCLUDED.content_sha256, synced_at = now()`,
+      [SYNC_KEY, sha256]
+    );
     await client.query('COMMIT');
+    setOutput(true);
     console.log(`seeded ${teams.length} teams / ${memberCount} members / ${issueCount} extraction issues`);
 
     const stats = await client.query(`

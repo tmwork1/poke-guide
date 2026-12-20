@@ -32,18 +32,8 @@
 		"backfill-archetypes": "node ./scripts/db/backfill-archetypes.mjs",
 		"backfill-ranked-archetypes": "node ./scripts/db/backfill-ranked-archetypes.mjs",
 		"fetch:opgg-champions-usage": "node scripts/opgg/fetch-champions-usage.mjs",
-		"ranker:fetch-pokedb": "python scripts/ranker/fetch_pokedb.py",
-		"ranker:fetch-teams": "python scripts/ranker/fetch_team_json.py",
-		"ranker:fetch-articles": "python scripts/ranker/fetch_search_pages.py",
-		"ranker:index": "python scripts/ranker/extract_articles.py",
-		"ranker:download": "python scripts/ranker/download_articles.py",
-		"ranker:refetch-naver": "python scripts/ranker/refetch_naver.py",
-		"ranker:pokesol": "python scripts/ranker/build_pokesol.py",
-		"ranker:text": "python scripts/ranker/html2text.py",
-		"ranker:tasks": "python scripts/ranker/make_tasks.py",
-		"ranker:build": "python scripts/ranker/build_ranked_teams.py",
 		"ranker:seed": "node scripts/db/seed-ranked-teams.mjs",
-		"ranker:seed:prod": "node scripts/db/run-with-env.mjs .env migrate ranker:seed refresh-suggestions"
+		"ranker:seed:prod": "node scripts/db/run-with-env.mjs .env migrate ranker:seed backfill-ranked-archetypes refresh-suggestions"
 	},
 	"dependencies": {
 		"@astrojs/cloudflare": "^14.1.1",

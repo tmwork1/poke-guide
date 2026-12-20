@@ -1,0 +1,57 @@
+name: Sync ranked teams
+
+# 上位入賞チームの構築データ(ranked_teams / ranked_team_members)を本番DBへ同期する。
+#
+# 入力は tmwork1/pdb-scraper (公開リポジトリ) の data/ranker/derived/ranked-teams.json。
+# 記事の収集・抽出は pdb-scraper 側で手動実行して push する(champs.pokedb.tokyo は GitHub Actions の
+# ランナーIPを弾くためCI化できない)。このワークフローは毎日その main の最新ファイルを取得し、
+# 前回投入と内容(sha256)が同じなら何もせず終了する。変化があったときだけ
+#   seed → 型(archetype)バックフィル → サジェスト再集計
+# を流す。seed はメンバーを DELETE→INSERT して archetype_id を NULL に戻すため、バックフィルが必須。
+#
+# 必要な repository secrets:
+#   DATABASE_URL         本番Postgresの直接接続文字列 (migrate / seed / refresh-suggestions 用)
+#   SUPABASE_URL         本番SupabaseのURL (バックフィルの Supabase クライアント用)
+#   SUPABASE_SECRET_KEY  本番Supabaseの service_role (secret) キー (同上)
+
+on:
+  schedule:
+    # 21:30 UTC = JST 6:30。fetch-opgg-champions-usage (20:30 UTC) と重ならない時刻。
+    - cron: '30 21 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '前回と同じ内容でも再投入する'
+        type: boolean
+        default: false
+
+concurrency:
+  group: sync-ranked-teams
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - name: Migrate
+        run: npm run migrate
+      - name: Seed ranked teams
+        id: seed
+        # 変化なしなら seeded=false を出して終了し、後続をスキップする。
+        run: npm run ranker:seed -- ${{ inputs.force && '--force' || '' }}
+      - name: Backfill archetypes
+        if: steps.seed.outputs.seeded == 'true'
+        run: npm run backfill-ranked-archetypes
+      - name: Refresh suggestions
+        if: steps.seed.outputs.seeded == 'true'
+        run: npm run refresh-suggestions

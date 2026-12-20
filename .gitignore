@@ -19,7 +19,7 @@ public/master-data/
 vendor/jpoke/build/
 vendor/jpoke/src/*.egg-info/
 
-# Python のバイトコードキャッシュ (scripts/type-icons, scripts/ranker 等が生成する)
+# Python のバイトコードキャッシュ (scripts/type-icons 等が生成する)
 __pycache__/
 
 # generated types

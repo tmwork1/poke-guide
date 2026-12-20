@@ -69,7 +69,7 @@
 - page: `src/pages/ranked-teams/index.astro`
 - lib: `src/lib/ranked-teams.ts`, `ranked-teams-validation.ts`, `src/lib/ranked-teams/card.ts`
 - 関連API: `src/pages/api/ranked-teams.ts`
-- データ生成元: `scripts/ranker/`(下記参照)
+- データ生成元: [tmwork1/pdb-scraper](https://github.com/tmwork1/pdb-scraper)(下記参照)
 
 ### search/index.astro — ポケモン検索
 - page: `src/pages/search/index.astro`
@@ -114,7 +114,7 @@
 
 ## データ生成パイプライン(`scripts/`)
 
-- **ランクマ記事→チーム抽出**: `scripts/ranker/`(`download_articles.py` → `extract_articles.py` → `build_pokesol.py` / `build_ranked_teams.py`)。仕様は `scripts/ranker/EXTRACTION_SPEC.md`。出力は `docs/ranker/*.json` → DBへは `scripts/db/seed-ranked-teams.mjs` 等
+- **ランクマ記事→チーム抽出**: [tmwork1/pdb-scraper](https://github.com/tmwork1/pdb-scraper) 側(`data/ranker/README.md`、収集・抽出は手動)。成果物 `data/ranker/derived/ranked-teams.json` を GitHub Actions `sync-ranked-teams.yml` が日次で取得し、内容(sha256)が変わったときだけ `scripts/db/seed-ranked-teams.mjs` → `backfill-ranked-archetypes.mjs` → `refresh-suggestions.mjs` で本番DBへ投入する(前回ハッシュは `data_sync_state` 表、migrations/034)
 - **マスターデータ生成**: `scripts/build-master-data/build.mjs`, `extract_autocomplete.py` → `public/master-data/`, `src/lib/pokemon-master-data.ts`
 - **OPGG採用率取得**: `scripts/opgg/fetch-champions-usage.mjs`(GitHub Actions `fetch-opgg-champions-usage.yml` で日次実行)は [tmwork1/opgg-poke-champ](https://github.com/tmwork1/opgg-poke-champ) の `data/latest.json` を読んで Cloudflare KV(`OPGG_USAGE`バインディング、読み取りは`src/lib/opgg-usage.ts`)へ公開するだけ。OP.GGのスクレイピングと種族名の正規化マップは opgg-poke-champ 側
 - **画像アセット同期**: `scripts/sync-sprites.mjs` が [poke-sprites](https://github.com/tmwork1/poke-sprites) から `public/pokemon-artwork/`、`public/pokemon-champion-sprites/{icon,medium}/`、`public/item-icons/`、`public/type-icons/{,tera}/`、`public/ui-icons/` を同期する。
@@ -129,5 +129,4 @@
 
 - `docs/plan/*.md`: 個別機能の調査・計画メモ(全体インデックスではないので、関連しそうなタイトルを探す)
 - `docs/ui/`: UI改修時のスクリーンショット記録(`ui` skill が使用)
-- `docs/ranker/*.json`: ランクマチーム抽出パイプラインの出力サンプル
 - ルート `CLAUDE.md`: 作業方針(main直接作業・commit運用)とCSS配置規約

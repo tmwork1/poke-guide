@@ -22,8 +22,10 @@
 //     node scripts/db/backfill-ranked-archetypes.mjs --dry-run   # 集計のみ、書き込みなし
 //   SUPABASE_URL=... SUPABASE_SECRET_KEY=... node scripts/db/backfill-ranked-archetypes.mjs
 //
-// npm run ranker:seed で新しいシーズンを投入したあとは、本スクリプトを再実行して
-// 新規個体の archetype_id を埋める必要がある(seed 側は archetype_id を触らない)。
+// npm run ranker:seed で投入したあとは、必ず本スクリプトを再実行して archetype_id を埋めること。
+// seed はメンバーを DELETE→INSERT するため、投入のたびに既存個体も含め archetype_id が NULL に
+// 戻る(seed 側は archetype_id を設定しない)。日次ワークフロー sync-ranked-teams.yml と
+// npm run ranker:seed:prod は seed の後にこのバックフィルを回す。
 //
 // ■ 古いデータで走らせたあとの後始末(archetypes に孤児が残る)
 //   findOrCreateArchetype() は「無ければ作る」だけで、参照されなくなった archetypes 行を
