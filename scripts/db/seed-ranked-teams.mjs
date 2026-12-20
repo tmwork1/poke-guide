@@ -1,30 +1,38 @@
-// pdb-scraper が公開する ranked-teams.json を ranked_teams / ranked_team_members
-// (migrations/010_ranked_teams.sql) に投入する。
+// pdb-scraper が公開するシーズン×ルール別の上位チーム JSON(season01_single.json …)を
+// ranked_teams / ranked_team_members (migrations/010_ranked_teams.sql) に投入する。
 //
-// 入力は https://github.com/tmwork1/pdb-scraper の data/ranker/derived/ranked-teams.json
+// 入力は https://github.com/tmwork1/pdb-scraper の data/player/season{NN}_{rule}.json
 // (構築記事の収集・抽出パイプラインは pdb-scraper 側。再生成手順は pdb-scraper の
-//  data/ranker/README.md)。DBの中身は常にそのファイルから再現できる状態に保つ。
+//  data/player/README.md)。DBの中身は常にそのファイル群から再現できる状態に保つ。
+//
+// 各ファイルはヘッダー(season=1, season_name='M-1', rule=0|1, updated_at, ev_scale)と
+// teams 配列を持つ。ヘッダーから DB 列を復元する:
+//   season = season_name / season_number = season / rule = 0→'シングル' 1→'ダブル' /
+//   source_updated_at = updated_at
 //
 // 使い方:
 //   node scripts/db/seed-ranked-teams.mjs [source] [--force]
 //   node scripts/db/seed-ranked-teams.mjs --reset-sync
-//     source  URL またはローカルパス。省略時は env RANKED_TEAMS_SOURCE、それも無ければ
-//             上記の raw.githubusercontent.com の main(DEFAULT_SOURCE)。
-//             例: ../pdb-scraper/data/ranker/derived/ranked-teams.json
+//     source  ディレクトリまたはベースURL(末尾スラッシュ有無どちらも可)。省略時は
+//             env RANKED_TEAMS_SOURCE、それも無ければ上記リポジトリ main の
+//             data/player(DEFAULT_SOURCE)。season01_single.json から順に読み、
+//             無い(HTTP 404 / ファイル無し)ところで終了する。1本も無い、または
+//             404 以外の読込エラーは失敗。
+//             例: ../pdb-scraper/data/player
 //     --force 前回投入と同じ内容でも投入する。
 //     --reset-sync 入力を取得せず、data_sync_state の key='ranked-teams' の行だけ削除して終了する。
 //             seed 後のバックフィル等が失敗したとき、次回実行で再投入させるために使う。
 //
-// 変化なしスキップ: 取得した本文の sha256 を data_sync_state (migrations/034) の
-// key='ranked-teams' に記録し、同じなら何もせず終了する(exit 0)。ハッシュの更新は
-// seed と同じトランザクションで行う。GITHUB_OUTPUT があれば seeded=true|false を書き出す
-// (.github/workflows/sync-ranked-teams.yml が後続ステップの要否に使う)。
+// 変化なしスキップ: 読んだ全ファイルのファイル名と本文から1つの sha256 を作り、
+// data_sync_state (migrations/034) の key='ranked-teams' に記録し、同じなら何もせず終了する
+// (exit 0)。ハッシュの更新は seed と同じトランザクションで行う。GITHUB_OUTPUT があれば
+// seeded=true|false を書き出す(.github/workflows/sync-ranked-teams.yml が後続ステップの要否に使う)。
 //
 // 注意: メンバーは DELETE→INSERT で入れ替えるため ranked_team_members.archetype_id は
 // 投入のたびに NULL に戻る。投入したら scripts/db/backfill-ranked-archetypes.mjs を回すこと。
 //
 // 冪等: (season, rule, rank) で upsert し、メンバーはチーム単位で全DELETE→全INSERT。
-// 1041チーム×6体=6252行と小さいため、全体を1トランザクションで流す。
+// 1447チーム×6体と小さいため、全シーズンを1トランザクションで流す。
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import { appendFileSync } from 'fs';
@@ -37,7 +45,7 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
-const DEFAULT_SOURCE = 'https://raw.githubusercontent.com/tmwork1/pdb-scraper/main/data/ranker/derived/ranked-teams.json';
+const DEFAULT_SOURCE = 'https://raw.githubusercontent.com/tmwork1/pdb-scraper/main/data/player';
 const SYNC_KEY = 'ranked-teams';
 
 const args = process.argv.slice(2);
@@ -45,13 +53,57 @@ const force = args.includes('--force');
 const resetSync = args.includes('--reset-sync');
 const source = args.find((a) => !a.startsWith('--')) ?? process.env.RANKED_TEAMS_SOURCE ?? DEFAULT_SOURCE;
 
-async function loadSource(src) {
+const RULE_NAMES = { 0: 'シングル', 1: 'ダブル' };
+
+// 見つからない(HTTP 404 / ENOENT)ときは null、それ以外の失敗は例外。
+async function loadFile(src, name) {
   if (/^https?:\/\//.test(src)) {
-    const res = await fetch(src);
-    if (!res.ok) throw new Error(`failed to fetch ${src}: HTTP ${res.status}`);
+    const url = `${src.replace(/\/+$/, '')}/${name}`;
+    const res = await fetch(url);
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`failed to fetch ${url}: HTTP ${res.status}`);
     return Buffer.from(await res.arrayBuffer());
   }
-  return fs.readFile(path.resolve(process.cwd(), src));
+  try {
+    return await fs.readFile(path.resolve(process.cwd(), src, name));
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
+// season01_single.json, season02_single.json … を順に読み、無いところで止める。
+// 読んだ全ファイルを1つの sha256 にまとめる(ファイル名と本文を順に混ぜる)。
+async function loadAll(src) {
+  const hash = crypto.createHash('sha256');
+  const files = [];
+  for (let n = 1; ; n++) {
+    const name = `season${String(n).padStart(2, '0')}_single.json`;
+    const raw = await loadFile(src, name);
+    if (raw === null) break;
+    hash.update(name + '\n');
+    hash.update(raw);
+    hash.update('\n');
+    files.push({ name, doc: JSON.parse(raw.toString('utf8')) });
+  }
+  if (files.length === 0) throw new Error(`no season files found at ${src} (season01_single.json)`);
+  return { files, sha256: hash.digest('hex') };
+}
+
+// ヘッダーから従来の DB 値を復元して、チーム単位の行にする。
+function flatten({ name, doc }) {
+  const ruleName = RULE_NAMES[doc.rule];
+  if (!ruleName) throw new Error(`${name}: unknown rule ${JSON.stringify(doc.rule)}`);
+  if (!doc.season_name || doc.season == null || !Array.isArray(doc.teams)) {
+    throw new Error(`${name}: header missing season/season_name/teams`);
+  }
+  return doc.teams.map((t) => ({
+    ...t,
+    season: doc.season_name,
+    season_number: doc.season,
+    rule: ruleName,
+    source_updated_at: doc.updated_at,
+  }));
 }
 
 function setOutput(seeded) {
@@ -74,11 +126,9 @@ async function main() {
     await resetSyncState();
     return;
   }
-  const raw = await loadSource(source);
-  const sha256 = crypto.createHash('sha256').update(raw).digest('hex');
-  const doc = JSON.parse(raw.toString('utf8'));
-  const teams = doc.teams;
-  console.log(`loaded ${teams.length} teams from ${source} (sha256 ${sha256.slice(0, 12)})`);
+  const { files, sha256 } = await loadAll(source);
+  const teams = files.flatMap(flatten);
+  console.log(`loaded ${teams.length} teams from ${files.length} files at ${source} (sha256 ${sha256.slice(0, 12)})`);
 
   const client = new Client({ connectionString: databaseUrl });
   await client.connect();

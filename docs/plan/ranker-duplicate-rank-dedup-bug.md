@@ -1,5 +1,5 @@
 # rankerパイプライン: 同順位タイのチームが黙って1件消える不具合
-> **注記(2026-12-20)**: 本文中の `scripts/ranker/` と `docs/ranker/` は [tmwork1/pdb-scraper](https://github.com/tmwork1/pdb-scraper) リポジトリへ移設済み(`scripts/ranker/` → `ranker/`、`docs/ranker/` → `data/ranker/` 相当、`docs/ranker/derived/` → `data/ranker/derived/`)。以下は移設前のパスのまま。
+> **注記(2026-12-20)**: 本文中の `scripts/ranker/` と `docs/ranker/` は [tmwork1/pdb-scraper](https://github.com/tmwork1/pdb-scraper) リポジトリへ移設済み(`scripts/ranker/` → `ranker/`、`docs/ranker/` → `data/ranker/` 相当)。その後 pdb-scraper 側で `ranker/` → `player/`、`data/ranker/` → `data/player/` に改名され、`derived/ranked-teams.json` はシーズン別の `data/player/season{NN}_single.json` に分割された。以下は移設前のパスのまま。
 
 **背景(2026-09-17のセッション)。** `/ranker` でM-5シーズン(シングル・185チーム)を取り込んだ際、
 Opusによるダブルチェックで発覚。今回は対応せず、メモを残してセッションを終える。

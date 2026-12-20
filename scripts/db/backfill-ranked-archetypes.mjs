@@ -33,7 +33,7 @@
 //   走らせると、その時の値で作られた型の行が誰からも参照されないまま永久に残る**。
 //   2026-08-02、item_name の全角を半角に直す前(「リザードナイトＹ」等)にバックフィルが
 //   走っており、半角化+再seed後に流し直しても全角時代の9行が残っていた。
-//   ranked-teams.json を作り直して再seedしたときは、本スクリプトの再実行だけでなく
+//   season*_single.json を作り直して再seedしたときは、本スクリプトの再実行だけでなく
 //   archetype_id を持つ4テーブル(ranked_team_members / ranked_team_archetypes /
 //   owned_pokemon / archetype_modal_ability)からの参照が0の archetypes 行が
 //   増えていないかを点検し、あれば削除すること。

@@ -2,10 +2,10 @@ name: Sync ranked teams
 
 # 上位入賞チームの構築データ(ranked_teams / ranked_team_members)を本番DBへ同期する。
 #
-# 入力は tmwork1/pdb-scraper (公開リポジトリ) の data/ranker/derived/ranked-teams.json。
+# 入力は tmwork1/pdb-scraper (公開リポジトリ) の data/player/season{NN}_single.json(シーズン×ルール別、season01 から順に読む)。
 # 記事の収集・抽出は pdb-scraper 側で手動実行して push する(champs.pokedb.tokyo は GitHub Actions の
-# ランナーIPを弾くためCI化できない)。このワークフローは毎日その main の最新ファイルを取得し、
-# 前回投入と内容(sha256)が同じなら何もせず終了する。変化があったときだけ
+# ランナーIPを弾くためCI化できない)。このワークフローは毎日その main の最新ファイル群を取得し、
+# 前回投入と全ファイルの内容(sha256)が同じなら何もせず終了する。変化があったときだけ
 #   seed → 型(archetype)バックフィル → サジェスト再集計
 # を流す。seed はメンバーを DELETE→INSERT して archetype_id を NULL に戻すため、バックフィルが必須。
 #

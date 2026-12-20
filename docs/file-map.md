@@ -114,7 +114,7 @@
 
 ## データ生成パイプライン(`scripts/`)
 
-- **ランクマ記事→チーム抽出**: [tmwork1/pdb-scraper](https://github.com/tmwork1/pdb-scraper) 側(`data/ranker/README.md`、収集・抽出は手動)。成果物 `data/ranker/derived/ranked-teams.json` を GitHub Actions `sync-ranked-teams.yml` が日次で取得し、内容(sha256)が変わったときだけ `scripts/db/seed-ranked-teams.mjs` → `backfill-ranked-archetypes.mjs` → `refresh-suggestions.mjs` で本番DBへ投入する(前回ハッシュは `data_sync_state` 表、migrations/034)
+- **ランクマ記事→チーム抽出**: [tmwork1/pdb-scraper](https://github.com/tmwork1/pdb-scraper) 側(`data/player/README.md`、収集・抽出は手動)。成果物 `data/player/season{NN}_single.json`(シーズン×ルール別)を GitHub Actions `sync-ranked-teams.yml` が日次で取得し、全ファイルの内容(sha256)が変わったときだけ `scripts/db/seed-ranked-teams.mjs` → `backfill-ranked-archetypes.mjs` → `refresh-suggestions.mjs` で本番DBへ投入する(前回ハッシュは `data_sync_state` 表、migrations/034)
 - **マスターデータ生成**: `scripts/build-master-data/build.mjs`, `extract_autocomplete.py` → `public/master-data/`, `src/lib/pokemon-master-data.ts`
 - **OPGG採用率取得**: `scripts/opgg/fetch-champions-usage.mjs`(GitHub Actions `fetch-opgg-champions-usage.yml` で日次実行)は [tmwork1/opgg-poke-champ](https://github.com/tmwork1/opgg-poke-champ) の `data/latest.json` を読んで Cloudflare KV(`OPGG_USAGE`バインディング、読み取りは`src/lib/opgg-usage.ts`)へ公開するだけ。OP.GGのスクレイピングと種族名の正規化マップは opgg-poke-champ 側
 - **画像アセット同期**: `scripts/sync-sprites.mjs` が [poke-sprites](https://github.com/tmwork1/poke-sprites) から `public/pokemon-artwork/`、`public/pokemon-champion-sprites/{icon,medium}/`、`public/item-icons/`、`public/type-icons/{,tera}/`、`public/ui-icons/` を同期する。
