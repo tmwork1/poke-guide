@@ -12,7 +12,8 @@ ranker skill(`pdb-scraper/.claude/skills/ranker`)で行う。生成物・デー�
 
 PG 側は GitHub Actions `.github/workflows/sync-ranked-teams.yml` が毎日(JST 6:30)
 pdb-scraper の main にある `data/ranker/derived/ranked-teams.json` を取得し、内容(sha256)が
-前回投入と変わっていれば本番DBへ migrate → seed → 型バックフィル → サジェスト再集計を流す。
+前回投入と変わっていれば本番DBへ seed → 型バックフィル → サジェスト再集計を流す。
+日次ワークフローは migrate をしない(スキーマ変更は事前に手動で本番へ適用しておく)。
 通常はこれに任せてよい。
 
 ## 手動で反映するとき

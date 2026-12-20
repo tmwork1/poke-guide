@@ -9,8 +9,11 @@ name: Sync ranked teams
 #   seed → 型(archetype)バックフィル → サジェスト再集計
 # を流す。seed はメンバーを DELETE→INSERT して archetype_id を NULL に戻すため、バックフィルが必須。
 #
+# migrate はしない。新しい migration(例: 034_data_sync_state.sql)は事前に手動で本番へ適用しておく
+# (未適用だと seed が data_sync_state の参照で失敗する)。
+#
 # 必要な repository secrets:
-#   DATABASE_URL         本番Postgresの直接接続文字列 (migrate / seed / refresh-suggestions 用)
+#   DATABASE_URL         本番Postgresの直接接続文字列 (seed / refresh-suggestions 用)
 #   SUPABASE_URL         本番SupabaseのURL (バックフィルの Supabase クライアント用)
 #   SUPABASE_SECRET_KEY  本番Supabaseの service_role (secret) キー (同上)
 
@@ -43,8 +46,6 @@ jobs:
           node-version: '22'
           cache: 'npm'
       - run: npm ci
-      - name: Migrate
-        run: npm run migrate
       - name: Seed ranked teams
         id: seed
         # 変化なしなら seeded=false を出して終了し、後続をスキップする。
