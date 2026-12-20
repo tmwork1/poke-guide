@@ -83,6 +83,12 @@ body.speed-chart-page {
 	flex: 0 0 auto;
 	min-width: 0;
 }
+/* 「シーズン10」のように選択欄が広がっても、狭い幅では検索欄が縮んで選択欄に重ならないようにする。
+   input[type=text] の min-width:12em があると縮めず選択欄に重なるため、ここで0にする。 */
+.speed-chart-second-header .toolbar-search .search-input-wrap,
+.speed-chart-second-header .toolbar-search .search-input-wrap input {
+	min-width: 0;
+}
 #speed-chart-regulation-select {
 	width: auto;
 	min-width: 0;

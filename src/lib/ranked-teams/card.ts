@@ -1,6 +1,7 @@
 import type { RankedTeam } from '../ranked-teams';
 import { renderTeamCard } from '../team-card';
 import { getAppBandRect } from '../app-band';
+import { formatSeasonLabel } from '../season-label';
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -94,7 +95,7 @@ export function renderTopBuildCard(team: RankedTeam, options: RenderTopBuildCard
         }
       : undefined,
     badges: [
-      { className: 'badge tnum', text: team.season },
+      { className: 'badge tnum', text: formatSeasonLabel(team.season) },
     ],
     plainMeta: [
       { className: 'card-team-rank-text tnum', text: `${team.rank}位` },

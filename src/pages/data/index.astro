@@ -7,6 +7,7 @@ import BattleDataCard from '../../components/data/BattleDataCard.astro';
 import type { SingleFormatData } from '../../lib/battle-data-card';
 import { getOpggUsageBattleDataList, getOpggUsageManifest, sortOpggSeasons } from '../../lib/opgg-usage';
 import { listRankedSeasons } from '../../lib/ranked-teams';
+import { formatSeasonLabel } from '../../lib/season-label';
 import { resolveDefaultSeason } from '../../lib/ranked-teams-validation';
 import { getSupabasePublicClient } from '../../lib/supabase';
 import { championSpriteIconUrl, officialArtworkUrl } from '../../lib/pokemon-master-data';
@@ -109,7 +110,7 @@ const BATTLE_DATA_SSR_CARD_COUNT = 8;
 			<div class="battle-data-season-field">
 				<select id="battle-data-season" class="field-control">
 					{manifestSeasons.map((entry) => (
-						<option value={entry.id} selected={entry.id === season}>{entry.label ?? entry.id}</option>
+						<option value={entry.id} selected={entry.id === season}>{formatSeasonLabel(entry.label ?? entry.id)}</option>
 					))}
 				</select>
 			</div>

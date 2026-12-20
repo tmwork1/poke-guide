@@ -46,9 +46,9 @@
 ### data/index.astro — データハブ(統計)
 - page: `src/pages/data/index.astro`
 - components: `BattleDataCard.astro`, `AppHeader.astro`
-- lib: `src/lib/data-hub-tabs.ts`, `battle-data-card.ts`, `ranked-teams.ts`, `ranked-teams-validation.ts`, `pokemon-master-data.ts`
+- lib: `src/lib/data-hub-tabs.ts`, `battle-data-card.ts`, `ranked-teams.ts`, `ranked-teams-validation.ts`, `season-label.ts`(シーズン表示名 'M-8'→'シーズン8'), `pokemon-master-data.ts`
 - styles: `data-hub-page.css`, `battle-data-card.css`, `team-card.css`, `app-header.css`
-- tests: `tests/data-hub-tabs.test.ts`
+- tests: `tests/data-hub-tabs.test.ts`, `tests/season-label.test.ts`
 
 ### speed-chart/index.astro — 速度早見表
 - page: `src/pages/speed-chart/index.astro`

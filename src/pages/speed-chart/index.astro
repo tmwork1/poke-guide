@@ -7,6 +7,7 @@ import AppLayout from '../../layouts/AppLayout.astro';
 import AppHeader from '../../components/AppHeader.astro';
 import SecondHeader from '../../components/SecondHeader.astro';
 import ChartTable from '../../components/speed-chart/ChartTable.astro';
+import { formatSeasonLabel } from '../../lib/season-label';
 import '../../styles/speed-adjust-dialog.css';
 import '../../styles/speed-chart-page.css';
 import '../../styles/app-header.css';
@@ -33,7 +34,7 @@ const chart = await loadSpeedChartSsr(env.OPGG_USAGE, Astro.url.searchParams.get
 	{!embedded && <>
 		<AppHeader><h1 class="app-header-title">すばやさ</h1></AppHeader>
 		<SecondHeader ariaLabel="すばやさ早見表の操作" class="speed-chart-second-header">
-			<div class="toolbar-item"><label class="speed-chart-regulation-label" for="speed-chart-regulation-select">シーズン</label><select id="speed-chart-regulation-select" aria-label="シーズン">{chart.seasons.map((season) => <option value={season.id} selected={season.id === chart.selectedSeasonId}>{season.label ?? season.id}</option>)}</select></div>
+			<div class="toolbar-item"><label class="speed-chart-regulation-label" for="speed-chart-regulation-select">シーズン</label><select id="speed-chart-regulation-select" aria-label="シーズン">{chart.seasons.map((season) => <option value={season.id} selected={season.id === chart.selectedSeasonId}>{formatSeasonLabel(season.label ?? season.id)}</option>)}</select></div>
 			<input type="number" id="speed-chart-jump-input" placeholder="実数値" aria-label="実数値" />
 			<div class="speed-chart-order-select-wrap"><button id="speed-chart-order-select" class="sort-dir-toggle" type="button" data-order="desc" aria-label="実数値の並び順: 速い順" aria-pressed="false"><span class="sort-dir-toggle-label">速い順</span></button></div>
 			{hasOwnedPanel && <label class="speed-chart-reachable-toggle"><span class="toggle-switch"><input type="checkbox" id="speed-chart-reachable-only-toggle" class="toggle-switch-input" aria-label="すべて表示" /><span class="toggle-switch-track" aria-hidden="true"><span class="toggle-switch-thumb"></span></span></span><span>すべて表示</span></label>}

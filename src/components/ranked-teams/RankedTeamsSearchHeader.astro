@@ -1,6 +1,7 @@
 ---
 import SecondHeader from '../SecondHeader.astro';
 import { ALL_SEASONS_PARAM } from '../../lib/ranked-teams-validation';
+import { formatSeasonLabel } from '../../lib/season-label';
 
 interface Props {
 	idPrefix: string;
@@ -37,7 +38,7 @@ const densityToggleId = `${idPrefix}-display-density-toggle`;
 		<label for={seasonId}>シーズン</label>
 		<select id={seasonId} class="field-control" disabled={seasons.length === 0}>
 			<option value={ALL_SEASONS_PARAM}>すべて</option>
-			{seasons.map((entry) => <option value={entry.season} selected={entry.season === defaultSeason}>{entry.season}</option>)}
+			{seasons.map((entry) => <option value={entry.season} selected={entry.season === defaultSeason}>{formatSeasonLabel(entry.season)}</option>)}
 		</select>
 	</div>
 	<div class="second-header-density toolbar-item toolbar-density">
