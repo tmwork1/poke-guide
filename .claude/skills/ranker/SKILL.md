@@ -1,13 +1,13 @@
 ---
 name: ranker
-description: 上位入賞チームの構築データ(ranked_teams / ranked_team_members)をDBへ反映する手順。収集・抽出は ../pdb-scraper の ranker skill で行い、PG 側は日次ワークフロー(sync-ranked-teams.yml)が自動投入する。手動で即時反映したいとき・ローカルDBに入れたいとき・本番へ手動投入したいときに使う。「上位チームのデータをローカルDBに入れて」「rankerを本番に反映して」「ranked-teamsを投入して」といった依頼に使う。
+description: 上位入賞チームの構築データ(ranked_teams / ranked_team_members)をDBへ反映する手順。収集・抽出は ../pdb-scraper の player skill で行い、PG 側は日次ワークフロー(sync-ranked-teams.yml)が自動投入する。手動で即時反映したいとき・ローカルDBに入れたいとき・本番へ手動投入したいときに使う。「上位チームのデータをローカルDBに入れて」「rankerを本番に反映して」「ranked-teamsを投入して」といった依頼に使う。
 ---
 
 # 上位入賞チーム DB 反映
 
 構築記事の収集・抽出(公式ランキング取得 → 記事ダウンロード → 抽出 → シーズン別 `season{NN}_single.json` 生成)は
 兄弟リポジトリ `../pdb-scraper`([tmwork1/pdb-scraper](https://github.com/tmwork1/pdb-scraper))の
-ranker skill(`pdb-scraper/.claude/skills/ranker`)で行う。生成物・データの意味は
+player skill(`pdb-scraper/.claude/skills/player`)で行う。生成物・データの意味は
 `pdb-scraper/data/player/README.md` を参照。pdb-scraper の更新と push は手動。
 
 PG 側は GitHub Actions `.github/workflows/sync-ranked-teams.yml` が毎日(JST 6:30)
