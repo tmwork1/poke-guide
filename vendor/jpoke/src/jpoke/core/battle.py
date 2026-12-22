@@ -6,6 +6,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Literal, cast
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from .lethal import LethalHitResult, LethalMonitor
 
 from dataclasses import dataclass
@@ -21,6 +22,7 @@ from jpoke.types import BattlePhase, Stat, StatChangeReason, GlobalFieldName, \
 from jpoke.enums import Event, Command, LogCode
 from jpoke.exceptions import InvalidCommandError, InvalidPhaseError
 from jpoke.utils import fast_copy
+from jpoke.utils.constants import STATS, STAT_RANK_MAX, STAT_RANK_MIN
 
 from jpoke.model.pokemon import Pokemon
 from jpoke.model.move import Move
@@ -222,6 +224,9 @@ class Battle:
         # 観測者の席 index -> 相手席に置く代役 Player のキャッシュ（実戦 Battle 上でのみ追加する）。
         # fast_copy で dict は浅く複製され、値の Player は共有される。
         self._opponent_stubs: dict[int, Player] = {}
+        # 観測者の席 index -> {相手 team の index: 推定値}（`set_observation_estimates` 参照）。
+        # fast_copy で dict は複製され、値の ObservationEstimate（不変）は共有される。
+        self._observation_estimates: dict[int, dict[int, observation_builder.ObservationEstimate]] = {}
 
         # 瀕死交代・緊急交代（ききかいひ・だっしゅつパック）など、そのターンの
         # Event.ON_TURN_END が既に発火した後に発生する交代処理の間だけTrueにする
@@ -686,6 +691,45 @@ class Battle:
         if self.from_observation:
             return self.copy(copy_logs=copy_logs)
         return observation_builder.build(self, observer, copy_logs=copy_logs)
+
+    def set_observation_estimates(
+        self,
+        observer: Player,
+        estimates: Mapping[int, observation_builder.ObservationEstimate] | None,
+    ) -> None:
+        """`observer` 視点の観測で、相手の未公開情報の代わりに入れる推定値を登録する。
+
+        `build_observation(observer)` は相手の性格・努力値・未公開の特性/持ち物/技・
+        未登場の選出を隠す。登録すると、隠した部分を既定値（まじめ・努力値0・なし）
+        ではなく推定値で埋める（公開済みの情報は上書きしない）。推定型を探索の
+        相手に反映したいときに使う。観測から作った盤面（探索 sim）の `copy()` にも
+        引き継がれる。
+
+        Args:
+            observer: 観測するプレイヤー
+            estimates: 相手 team の index（`battle.get_team(相手)` の並び、0始まり）->
+                `ObservationEstimate`。None または空なら登録を消す（従来の隠し方に戻る）
+
+        Raises:
+            ValueError: index が相手 team の範囲外のとき
+
+        Example:
+            >>> from jpoke import ObservationEstimate
+            >>> battle.set_observation_estimates(me, {
+            ...     0: ObservationEstimate(nature="いじっぱり", evs={"atk": 32, "spe": 32}),
+            ...     2: ObservationEstimate(item="こだわりスカーフ", selected=True),
+            ... })
+        """
+        seat = self.index_of(observer)
+        if not estimates:
+            self._observation_estimates.pop(seat, None)
+            return
+        n_team = len(self.state(1 - seat).team)
+        for i in estimates:
+            if not 0 <= i < n_team:
+                raise ValueError(f"相手 team の範囲外の index です: {i}")
+        # 呼び出し側の dict を後から書き換えても影響しないよう複製して持つ
+        self._observation_estimates = {**self._observation_estimates, seat: dict(estimates)}
 
     def is_observation(self) -> bool:
         """Battle インスタンスが観測用かどうかを判定する。
@@ -1273,12 +1317,17 @@ class Battle:
         else:
             if commands is None:
                 raise InvalidCommandError("No commands provided for step().")
+            if not commands:
+                raise InvalidCommandError("No commands provided for step().")
+            if not self.is_new_turn():
+                # 割り込み交代待ちの盤面からの再開（探索 sim の入れ子探索）
+                commands = self._filter_resume_commands(commands)
             for index, player in enumerate(self.players):
                 command = commands.get(player)
                 if not self.command_manager.validate_command_at(index, command):
                     raise InvalidCommandError(f"Invalid command type for {player.username}: {command}.")
 
-        if not commands:
+        if not commands and self.is_new_turn():
             raise InvalidCommandError("No commands provided for step().")
 
         # 入力コマンドの検証が済み、これから盤面が進むので、観測時点のスナップショットは
@@ -1298,6 +1347,48 @@ class Battle:
             ))
 
         self.turn_controller.step(commands)
+
+    def _filter_resume_commands(self, commands: dict[Player, Command]) -> dict[Player, Command]:
+        """割り込み交代待ちの盤面から再開する step() のコマンドを絞り込む。
+
+        探索 sim（観測由来の盤面）では、ターン途中の割り込み交代（とんぼがえり・
+        瀕死交代等）を待つ盤面のコピーから `step()` が呼ばれることがある
+        （割り込み交代の交代先を木探索で決める入れ子探索）。この再開 step で
+        意味を持つのは、割り込み交代が保留中の席の交代コマンドだけである。
+
+        - 割り込みが保留中の席: 交代コマンドだけを予約する（割り込みの解決で消費
+          される）。交代以外は解決に使われないので捨てる（方策関数に委ねられる）。
+        - 保留中でない席: その席の予約が空のときだけ予約する。観測は相手の予約
+          コマンドを隠す（`observation_builder._mask_command`）ため、行動枠がまだ
+          残っている相手の行動はここで渡されたコマンドで補う。予約が残っている
+          （本来のコマンドが行動枠を待っている）なら渡されたコマンドは捨てる。
+          交代コマンドは交代フェーズ中（行動順が未決定）かつ未交代のときだけ
+          予約する（行動順の決定後は交代できない）。
+
+        捨てたコマンドは検証もしない。従来は全て予約していたため、余った交代
+        コマンドが割り込み解決後の行動順決定・ふいうち判定・次ターンで技スロットと
+        して解決され、IndexError（`resolve_move_at`）や誤った技の実行になっていた。
+        行動枠が既に終わった席に予約した技はターン末に破棄される
+        （`TurnController.step` 末尾）。
+        """
+        filtered: dict[Player, Command] = {}
+        for player, command in commands.items():
+            state = self.state(self.index_of(player))
+            if state.has_interrupt():
+                keep = command.is_switch
+            elif state.command_reserved():
+                keep = False
+            elif command.is_switch:
+                # 行動順の決定済み = 交代以外で行動枠に入った席がある
+                order_decided = any(
+                    not self.state(i).has_switched for i in self.turn_controller.action_order
+                )
+                keep = not state.has_switched and not order_decided
+            else:
+                keep = True
+            if keep:
+                filtered[player] = command
+        return filtered
 
     def play_out(self, max_turns: int = 100) -> None:
         """未開始なら `start()` を行い、決着がつくかターン上限に達するまで自動的に進める。
@@ -1465,6 +1556,36 @@ class Battle:
         """
         return self.status_manager.modify_stats(target, stats, source=source, reason=reason)
 
+    def set_boosts(self, target: Pokemon, boosts: Mapping[Stat, int]) -> None:
+        """能力ランクを指定した値そのものにする（既知の盤面の再現用）。
+
+        `modify_stats` は変化量を加算し、まけんき・あまのじゃく・しろいきり・クリアボディ・
+        びんじょう・しろいハーブ等を通常どおり発動させる。画面などで確定済みのランクを
+        盤面に写すときは、それらの発動は既に終わっているため本メソッドを使う。
+        イベントの発火・ログの記録・「このターンにランクが変わった」フラグの更新は行わない。
+
+        全能力（命中率・回避率を含む）をまとめて設定する。`boosts` に無い能力は 0 になる。
+
+        Args:
+            target: 対象のポケモン
+            boosts: 能力とランク（-6〜+6）の辞書（例: {"atk": 2, "evasion": -1}）
+
+        Raises:
+            ValueError: 能力名が不正（"hp" を含む）、またはランクが -6〜+6 の範囲外の場合。
+                このとき対象のランクは変更されない。
+        """
+        new_boosts: dict[Stat, int] = {stat: 0 for stat in STATS}
+        for stat, value in boosts.items():
+            if stat == "hp" or stat not in new_boosts:
+                raise ValueError(f"能力ランクを設定できない能力名です: {stat!r}")
+            if not STAT_RANK_MIN <= value <= STAT_RANK_MAX:
+                raise ValueError(
+                    f"能力ランクは{STAT_RANK_MIN}から+{STAT_RANK_MAX}の範囲で"
+                    f"指定してください: {stat}={value}"
+                )
+            new_boosts[stat] = value
+        target.boosts = new_boosts
+
     def transform(self, source: Pokemon, target: Pokemon) -> None:
         """source を target の姿にコピーする（へんしん・かわりもの共有API）。
 
@@ -1521,7 +1642,8 @@ class Battle:
                     name: AilmentName,
                     count: int | None = None,
                     source: Pokemon | None = None,
-                    overwrite: bool = True) -> bool:
+                    overwrite: bool = True,
+                    force: bool = False) -> bool:
         """状態異常を直接付与する（シナリオ構築・ダメージ計算検証用）。
 
         `set_*` 系（本メソッド・`set_volatile`/`set_weather`/`set_terrain`）は、対象に
@@ -1544,10 +1666,17 @@ class Battle:
                 参照するハンドラの検証に使う）
             overwrite: False の場合、既に状態異常があれば付与に失敗する
                 （デフォルトTrueで既存の状態異常を上書き）
+            force: True の場合、画面などで確定済みの状態異常をそのまま写す（既知の盤面の再現用）。
+                タイプ・特性による無効化の判定、イベントの発火（ラムのみ・シンクロ等の発動）、
+                ログの記録を行わず、既存の状態異常は常に上書きする。`name=""` で状態異常なしにする。
+                `source`・`overwrite` は無視する
 
         Returns:
-            bool: 付与に成功した場合True
+            bool: 付与に成功した場合True（`force=True` では状態異常が変わった場合True。
+                瀕死の対象、同じ状態異常の指定では常にFalse）
         """
+        if force:
+            return self.ailment_manager.force(target, name, count=count)
         return self.ailment_manager.apply(target, name, count=count, source=source, overwrite=overwrite)
 
     def set_volatile(self,
@@ -1570,7 +1699,7 @@ class Battle:
         """
         return self.volatile_manager.apply(target, name, count=count, source=source)
 
-    def set_weather(self, name: WeatherName, count: int = 5) -> bool:
+    def set_weather(self, name: WeatherName, count: int = 5, overwrite: bool = False) -> bool:
         """天候を直接発動する（シナリオ構築・ダメージ計算検証用）。
 
         `set_*`/`activate_*` の動詞の使い分けは `set_ailment` のdocstringを参照。
@@ -1585,13 +1714,17 @@ class Battle:
         Args:
             name: 天候名
             count: 持続ターン数
+            overwrite: True の場合、同じ天候が既に有効なら残りターン数を `count` に合わせる
+                （既知の盤面の再現用。イベント・ログなし。強天候の優先度は通常どおり）
 
         Returns:
-            bool: 発動に成功した場合True
+            bool: 発動に成功した場合True（残りターン数を合わせた場合を含む）
         """
+        if overwrite and self.weather_manager.refresh(name, count):
+            return True
         return self.weather_manager.apply(name, count)
 
-    def set_terrain(self, name: TerrainName, count: int = 5) -> bool:
+    def set_terrain(self, name: TerrainName, count: int = 5, overwrite: bool = False) -> bool:
         """地形を直接発動する（シナリオ構築・ダメージ計算検証用）。
 
         `set_*`/`activate_*` の動詞の使い分けは `set_ailment` のdocstringを参照。
@@ -1601,10 +1734,14 @@ class Battle:
         Args:
             name: 地形名
             count: 持続ターン数
+            overwrite: True の場合、同じ地形が既に有効なら残りターン数を `count` に合わせる
+                （既知の盤面の再現用。イベント・ログなし）
 
         Returns:
-            bool: 発動に成功した場合True
+            bool: 発動に成功した場合True（残りターン数を合わせた場合を含む）
         """
+        if overwrite and self.terrain_manager.refresh(name, count):
+            return True
         return self.terrain_manager.apply(name, count)
 
     def activate_global_field(self, name: GlobalFieldName, count: int) -> bool:
@@ -1719,7 +1856,14 @@ class Battle:
 
         Returns:
             list[int]: 可能なダメージ値のリスト
+
+        Raises:
+            ValueError: attacker が場に出ていない場合。技・持ち物によらず常に
+                同じ契約とするため、威力0になる経路（持ち物なしのなげつける等）より
+                先に判定する。
         """
+        if attacker not in self.actives:
+            raise ValueError(f"{attacker.name} は場に出ていないため、ダメージを計算できません。")
         if isinstance(move, str):
             move = Move(move)
         with self._prepare_move_for_query(attacker, defender, move):
